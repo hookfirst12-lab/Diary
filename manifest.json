@@ -1,1 +1,1 @@
-{"name":"일기","short_name":"일기","start_url":"./","display":"standalone","background_color":"#faf7f2","theme_color":"#5b6cff","icons":[{"src":"icon.png","sizes":"180x180","type":"image/png"}]}
+{"name": "여느 날", "short_name": "여느 날", "start_url": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#9ccbe8", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
