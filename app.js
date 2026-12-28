@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
 let db, key, meta, view = new Date(), day, media = [], dirty = false, urls = [], bgUrl, backupFile, busy = false, sel, pvUrl;
+let mood = '', version = 0, timer, saving = Promise.resolve(), all = [];
+const MOODS = ['😊', '🥰', '😐', '😢', '😡'];
 
 // ---------- 저장소(IndexedDB): 아이폰 안의 작은 데이터베이스 ----------
 const openDB = () => new Promise((ok, no) => {
@@ -37,7 +39,7 @@ const readEntry = async d => {
 };
 
 function show(id) {
-  ['lock', 'cal', 'editor', 'settings'].forEach(s => $(s).hidden = s !== id);
+  ['lock', 'cal', 'editor', 'settings', 'search'].forEach(s => $(s).hidden = s !== id);
   scrollTo(0, 0);
 }
 // 오류가 나면 알려주고, 처리 중에는 중복 실행을 막음
@@ -71,6 +73,7 @@ $('unlock').onclick = run(async () => {
     key = k;
   }
   $('pw').value = $('pw2').value = '';
+  if (!await get('kv', 'bak')) await write(s => s('kv').put(Date.now(), 'bak'));
   await applyBg();
   await drawCalendar();
   show('cal');
@@ -89,7 +92,11 @@ async function drawCalendar() {
   for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) {
     const b = document.createElement('button'), d = ymd(new Date(y, m, n));
     b.textContent = n;
-    if (has.has(d)) b.classList.add('has');
+    if (has.has(d)) {
+      const face = (await readEntry(d)).mood;
+      if (face) { b.classList.add('mood'); b.dataset.mood = face; }
+      else b.classList.add('has');
+    }
     if (d === ymd(new Date())) b.classList.add('today');
     b.dataset.d = d;
     b.onclick = run(() => select(d));
@@ -99,6 +106,20 @@ async function drawCalendar() {
   const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
   if (!sel || !sel.startsWith(prefix)) sel = today.startsWith(prefix) ? today : `${prefix}-01`;
   await select(sel);
+  await drawNotices(has);
+}
+
+// ---------- 알림: 백업 / 지난 해 오늘 ----------
+async function drawNotices(has) {
+  $('remind').hidden = !has.size || Date.now() - await get('kv', 'bak') < 7 * 86400000;
+  const today = ymd(new Date());
+  const old = [...has].filter(d => d.slice(5) === today.slice(5) && d < today).sort().pop();
+  $('past').hidden = !old;
+  if (old) {
+    const n = today.slice(0, 4) - old.slice(0, 4);
+    $('past').textContent = `📅 ${n === 1 ? '작년' : n + '년 전'} 오늘의 일기 보기`;
+    $('past').onclick = run(() => openDay(old));
+  }
 }
 
 // ---------- 하단 미리보기 ----------
@@ -113,6 +134,7 @@ async function select(d) {
   $('pvImg').hidden = !pvUrl;
   if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
   $('pvDate').textContent = `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  if (e.mood) $('pvDate').textContent += ' ' + e.mood;
   $('pvText').textContent = e.text.trim() || (e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기');
 }
 $('preview').onclick = run(() => openDay(sel));
@@ -134,7 +156,7 @@ function drawMedia() {
     const x = document.createElement('button');
     x.className = 'sub';
     x.textContent = '첨부 삭제';
-    x.onclick = () => { media.splice(i, 1); dirty = true; drawMedia(); };
+    x.onclick = () => { if (confirm('이 첨부를 삭제할까요?')) { media.splice(i, 1); changed(); drawMedia(); } };
     wrap.append(el, x);
     $('media').append(wrap);
   });
@@ -146,49 +168,103 @@ async function openDay(d) {
     const rec = await get('media', m.id);
     list.push({ ...m, blob: new Blob([await openData(rec)], { type: m.type }) });
   }
-  day = d; media = list; dirty = false;
+  day = d; media = list; dirty = false; mood = e.mood || '';
+  $('status').textContent = '';
+  drawMoods();
   $('dateTitle').textContent = d;
   $('text').value = e.text;
   drawMedia();
   show('editor');
 }
-$('text').oninput = () => dirty = true;
-$('files').onchange = e => {
-  for (const f of e.target.files) {
-    if (f.size > 100 * 1024 * 1024) { alert(f.name + ': 100MB 이하만 첨부할 수 있어요'); continue; }
-    media.push({ id: crypto.randomUUID(), type: f.type, blob: f, fresh: true });
-    dirty = true;
+$('text').oninput = () => changed();
+
+// ---------- 기분 ----------
+function drawMoods() {
+  $('moods').textContent = '';
+  for (const face of MOODS) {
+    const b = document.createElement('button');
+    b.textContent = face;
+    if (face === mood) b.className = 'on';
+    b.onclick = () => { mood = mood === face ? '' : face; drawMoods(); changed(); };
+    $('moods').append(b);
   }
+}
+
+// ---------- 사진 압축: 긴 쪽을 2048px로 줄임 ----------
+async function shrink(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const small = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+    return small && small.size < file.size ? small : file;
+  } catch { return file; }
+  finally { URL.revokeObjectURL(url); }
+}
+$('files').onchange = run(async e => {
+  const picked = [...e.target.files];
   e.target.value = '';
+  $('status').textContent = '처리 중…';
+  for (const f of picked) {
+    if (f.type.startsWith('video') && f.size > 100 * 1024 * 1024) { alert(f.name + ': 영상은 100MB 이하만 첨부할 수 있어요'); continue; }
+    const blob = await shrink(f);
+    media.push({ id: crypto.randomUUID(), type: blob.type, blob, fresh: true });
+    changed();
+  }
   drawMedia();
-};
+});
+
+// ---------- 자동 저장 ----------
+function changed() {
+  dirty = true;
+  version++;
+  $('status').textContent = '작성 중…';
+  clearTimeout(timer);
+  timer = setTimeout(() => save().catch(() => $('status').textContent = '저장 실패'), 1000);
+}
+// 저장은 한 번에 하나씩 순서대로
+function save() {
+  clearTimeout(timer);
+  return saving = saving.catch(() => {}).then(saveDay);
+}
 async function saveDay() {
-  const old = (await readEntry(day)).media;
+  if (!dirty) return;
+  const at = version, d = day, face = mood, list = [...media], text = $('text').value;
+  const old = (await readEntry(d)).media;
   const added = [];
-  for (const m of media.filter(m => m.fresh)) added.push([m.id, await lockData(await m.blob.arrayBuffer())]);
-  const text = $('text').value;
-  const body = { text, media: media.map(({ id, type }) => ({ id, type })) };
+  for (const m of list.filter(m => m.fresh)) added.push([m.id, await lockData(await m.blob.arrayBuffer())]);
+  const body = { text, mood: face, media: list.map(({ id, type }) => ({ id, type })) };
   const locked = await lockData(enc.encode(JSON.stringify(body)));
   await write(s => {
-    old.filter(o => !media.some(m => m.id === o.id)).forEach(o => s('media').delete(o.id));
+    old.filter(o => !list.some(m => m.id === o.id)).forEach(o => s('media').delete(o.id));
     added.forEach(([id, v]) => s('media').put(v, id));
-    if (text.trim() || media.length) s('entries').put(locked, day);
-    else s('entries').delete(day);
+    if (text.trim() || face || list.length) s('entries').put(locked, d);
+    else s('entries').delete(d);
   });
-  media.forEach(m => m.fresh = false);
-  dirty = false;
+  list.forEach(m => m.fresh = false);
+  if (at === version) { dirty = false; $('status').textContent = '저장됨'; }
 }
 async function closeEditor() {
   media = []; drawMedia(); $('text').value = '';
   await drawCalendar();
   show('cal');
 }
-$('save').onclick = run(async () => { await saveDay(); await closeEditor(); });
-$('back').onclick = run(async () => {
-  if (!dirty || confirm('저장하지 않고 나갈까요?')) await closeEditor();
-});
+$('save').onclick = run(async () => { await save(); await closeEditor(); });
 $('del').onclick = run(async () => {
   if (!confirm('이 날의 일기와 첨부를 모두 지울까요?')) return;
+  clearTimeout(timer);
+  await saving.catch(() => {});
+  dirty = false;
   const old = (await readEntry(day)).media;
   await write(s => { old.forEach(m => s('media').delete(m.id)); s('entries').delete(day); });
   await closeEditor();
@@ -201,12 +277,37 @@ async function applyBg() {
   bgUrl = bg ? URL.createObjectURL(new Blob([await openData(bg)])) : null;
   $('bg').style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
 }
+$('remind').onclick = () => $('openSet').click();
+
+// ---------- 검색 ----------
+function drawResults() {
+  const q = $('q').value.trim().toLowerCase();
+  const found = q ? all.filter(e => e.text.toLowerCase().includes(q)) : [];
+  $('results').textContent = q && !found.length ? '찾는 일기가 없어요' : '';
+  for (const e of found) {
+    const b = document.createElement('button');
+    const i = e.text.toLowerCase().indexOf(q);
+    b.textContent = `${e.d} ${e.mood || ''}  ${e.text.slice(Math.max(0, i - 15), i + 30)}`;
+    b.onclick = run(() => openDay(e.d));
+    $('results').append(b);
+  }
+}
+$('openSearch').onclick = run(async () => {
+  all = [];
+  for (const d of (await keys('entries')).reverse()) all.push({ d, ...await readEntry(d) });
+  $('q').value = '';
+  drawResults();
+  show('search');
+});
+$('q').oninput = drawResults;
+$('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
+
 $('openSet').onclick = () => { $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
   if (!f) return;
-  const locked = await lockData(await f.arrayBuffer());
+  const locked = await lockData(await (await shrink(f)).arrayBuffer());
   await write(s => s('kv').put(locked, 'bg'));
   e.target.value = '';
   await applyBg();
@@ -231,13 +332,15 @@ $('backup').onclick = run(async () => {
 });
 $('share').onclick = async () => {
   if (navigator.canShare && navigator.canShare({ files: [backupFile] })) {
-    try { await navigator.share({ files: [backupFile] }); } catch {}
+    try { await navigator.share({ files: [backupFile] }); } catch { return; }
   } else {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(backupFile);
     a.download = backupFile.name;
     a.click();
   }
+  await write(s => s('kv').put(Date.now(), 'bak'));
+  await drawCalendar();
 };
 document.querySelectorAll('.restore').forEach(input => input.onchange = run(async () => {
   const f = input.files[0];
@@ -266,14 +369,18 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   location.reload();
 }));
 
-// 5분 넘게 다른 앱에 있다가 돌아오면 저장 후 자동 잠금
+// 다른 앱으로 가면 바로 저장, 5분 넘으면 돌아올 때 잠금
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', run(async () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    if (key && dirty) save().catch(() => {});
+    return;
+  }
   if (!key || !hiddenAt || Date.now() - hiddenAt < 300000) return;
-  if (dirty) await saveDay();
-  location.reload();
-}));
+  try { if (dirty) await save(); else await saving; location.reload(); }
+  catch { alert('저장하지 못해 잠그지 않았어요. 저장 공간을 확인해주세요.'); }
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 init().catch(() => alert('저장소를 열 수 없어요. 개인정보 보호 모드인지 확인해주세요.'));

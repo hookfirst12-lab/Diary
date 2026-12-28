@@ -24,11 +24,14 @@
 </section>
 
 <section id="cal" hidden>
+  <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
+  <button id="past" class="notice" hidden></button>
   <div class="card">
   <header>
     <button id="prev" aria-label="이전 달">‹</button>
     <h2 id="month"></h2>
     <button id="next" aria-label="다음 달">›</button>
+    <button id="openSearch" aria-label="검색">🔍</button>
     <button id="openSet" aria-label="설정">⚙︎</button>
   </header>
   <div class="grid week"><b>일</b><b>월</b><b>화</b><b>수</b><b>목</b><b>금</b><b>토</b></div>
@@ -38,11 +41,18 @@
 </section>
 
 <section id="editor" hidden>
-  <header><button id="back">취소</button><h2 id="dateTitle"></h2><button id="save">저장</button></header>
+  <header><span id="status"></span><h2 id="dateTitle"></h2><button id="save">완료</button></header>
+  <div id="moods"></div>
   <textarea id="text" placeholder="오늘은 어떤 하루였나요?"></textarea>
   <label class="btn">사진·영상 추가<input id="files" type="file" accept="image/*,video/*" multiple hidden></label>
   <div id="media"></div>
   <button id="del" class="sub">이 날 일기 삭제</button>
+</section>
+
+<section id="search" hidden>
+  <header><button id="closeSearch">닫기</button><h2>일기 검색</h2><span></span></header>
+  <input id="q" type="search" placeholder="예: 여행">
+  <div id="results"></div>
 </section>
 
 <section id="settings" hidden>
