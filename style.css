@@ -103,3 +103,6 @@ textarea{min-height:35vh;resize:vertical;line-height:32px;padding:0 12px;backgro
 .switch input:focus-visible+i{outline:2px solid #2b6c99;outline-offset:2px}
 
 #keep{margin:4px 2px 0;font-size:14px;line-height:1.5;color:#4a5a66}
+
+/* 시작 화면에 내 사진이 깔리면 글씨 뒤에 반투명 종이를 둠 */
+#lock.photo{width:calc(100% - 40px);max-width:440px;margin-top:24vh;padding:34px 24px 26px;border-radius:18px 22px 17px 23px;background:rgba(255,254,250,.82)}

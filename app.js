@@ -64,6 +64,9 @@ async function init() {
   }
   $('lockMsg').textContent = meta ? '비밀번호를 입력하세요' : '새 비밀번호를 정하세요 (1자 이상). 잊으면 복구할 수 없어요.';
   $('pw2').hidden = $('noPw').hidden = !!meta;
+  const photo = meta && await get('kv', 'lockbg');
+  if (photo) paintBg(photo);
+  $('lock').classList.toggle('photo', !!photo);
   show('lock');
 }
 async function enter() {
@@ -309,11 +312,17 @@ $('del').onclick = run(async () => {
 });
 
 // ---------- 설정 ----------
+function paintBg(buf) {
+  if (bgUrl) URL.revokeObjectURL(bgUrl);
+  bgUrl = buf ? URL.createObjectURL(new Blob([buf])) : null;
+  $('bg').style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
+}
 async function applyBg() {
   const bg = await get('kv', 'bg');
-  if (bgUrl) URL.revokeObjectURL(bgUrl);
-  bgUrl = bg ? URL.createObjectURL(new Blob([await openData(bg)])) : null;
-  $('bg').style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
+  const buf = bg ? await openData(bg) : null;
+  paintBg(buf);
+  // 잠금 화면은 비밀번호를 넣기 전이라 암호를 풀 수 없어서, 배경 사진만 암호화하지 않은 복사본을 따로 둠
+  if (buf && !await get('kv', 'lockbg')) await write(s => s('kv').put(buf, 'lockbg'));
 }
 $('remind').onclick = () => $('openSet').click();
 
@@ -536,12 +545,12 @@ $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
   if (!f) return;
   const locked = await lockData(await (await shrink(f)).arrayBuffer());
-  await write(s => s('kv').put(locked, 'bg'));
+  await write(s => { s('kv').put(locked, 'bg'); s('kv').delete('lockbg'); });
   e.target.value = '';
   await applyBg();
   show('cal');
 });
-$('bgClear').onclick = run(async () => { await write(s => s('kv').delete('bg')); await applyBg(); show('cal'); });
+$('bgClear').onclick = run(async () => { await write(s => { s('kv').delete('bg'); s('kv').delete('lockbg'); }); await applyBg(); show('cal'); });
 $('lockNow').onclick = () => location.reload();
 
 // ---------- 백업: 암호화된 상태 그대로 파일 하나로 묶기 ----------
