@@ -998,6 +998,7 @@ $('emptyTrash').onclick = run(async () => {
 let vItems = [], vAt = 0, vUrl, vTurn = 0;
 async function drawViewer() {
   const turn = ++vTurn, m = vItems[vAt];
+  zoom = { s: 1, x: 0, y: 0 };
   $('vPrev').hidden = vAt === 0;
   $('vNext').hidden = vAt >= vItems.length - 1;
   $('vDay').hidden = !m.d;
@@ -1026,15 +1027,54 @@ $('vClose').onclick = closeViewer;
 $('vPrev').onclick = () => turnTo(-1);
 $('vNext').onclick = () => turnTo(1);
 $('vDay').onclick = run(async () => { const d = vItems[vAt].d; closeViewer(); closeGallery(); await openDay(d); });
-// 옆으로 밀어서 넘기기 (두 손가락 확대 중에는 제외)
-let touchX = null;
-$('viewer').addEventListener('touchstart', e => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-$('viewer').addEventListener('touchend', e => {
-  const zoomed = window.visualViewport && visualViewport.scale > 1.05;
-  if (touchX === null || zoomed || e.target.tagName === 'VIDEO') return;
-  const dx = e.changedTouches[0].clientX - touchX;
-  if (Math.abs(dx) > 60) turnTo(dx < 0 ? 1 : -1);
+// 두 손가락으로 확대, 한 손가락으로 옮기기, 두 번 눌러 확대, 확대 안 했을 때 옆으로 밀면 넘기기
+let zoom = { s: 1, x: 0, y: 0 }, grip = null, lastTap = 0;
+const vImg = () => $('vStage').querySelector('img');
+function setZoom(s, x, y) {
+  const el = vImg();
+  if (!el) return;
+  s = Math.min(6, Math.max(1, s));
+  // 사진이 화면 밖으로 사라지지 않을 만큼만 옮김
+  const mx = Math.max(0, (el.offsetWidth * s - $('vStage').clientWidth) / 2), my = Math.max(0, (el.offsetHeight * s - $('vStage').clientHeight) / 2);
+  zoom = { s, x: Math.min(mx, Math.max(-mx, x)), y: Math.min(my, Math.max(-my, y)) };
+  el.style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${s})`;
+}
+// 화면 가운데를 0으로 본 손가락 위치
+const finger = t => ({ x: t.clientX - $('vStage').clientWidth / 2, y: t.clientY - $('vStage').clientHeight / 2 });
+function hold(touches) {
+  const p = [...touches].slice(0, 2).map(finger);
+  if (!p.length) return null;
+  const two = p.length === 2;
+  return { two, x: two ? (p[0].x + p[1].x) / 2 : p[0].x, y: two ? (p[0].y + p[1].y) / 2 : p[0].y, gap: two ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0, z: { ...zoom } };
+}
+let press = null; // 한 손가락으로 누르기 시작한 곳
+$('vStage').addEventListener('touchstart', e => {
+  grip = hold(e.touches);
+  press = e.touches.length === 1 ? { ...finger(e.touches[0]), flat: zoom.s === 1 } : null;
+}, { passive: true });
+$('vStage').addEventListener('touchmove', e => {
+  if (!grip || !vImg()) return;
+  e.preventDefault();
+  const now = hold(e.touches);
+  if (now.two !== grip.two) { grip = now; return; }
+  const z = grip.z, s = grip.two ? Math.min(6, Math.max(1, z.s * now.gap / grip.gap)) : z.s;
+  if (grip.two || z.s > 1) setZoom(s, now.x - (grip.x - z.x) * s / z.s, now.y - (grip.y - z.y) * s / z.s);
+}, { passive: false });
+$('vStage').addEventListener('touchend', e => {
+  const from = press;
+  grip = hold(e.touches);
+  press = null;
+  if (e.touches.length || !from || e.target.tagName === 'VIDEO') return;
+  const p = finger(e.changedTouches[0]), dx = p.x - from.x;
+  if (Math.hypot(dx, p.y - from.y) < 10) {
+    if (Date.now() - lastTap > 350) { lastTap = Date.now(); return; }
+    lastTap = 0;
+    if (zoom.s > 1) setZoom(1, 0, 0);
+    else setZoom(2.5, -p.x * 1.5, -p.y * 1.5);
+  } else if (from.flat && Math.abs(dx) > 60) turnTo(dx < 0 ? 1 : -1);
 });
+// 아이폰이 확대 금지 설정을 무시하는 경우까지 막음
+document.addEventListener('gesturestart', e => e.preventDefault());
 
 // ---------- 사진 모아보기 ----------
 let galMonth, galTurn = 0, galUrls = [];
@@ -1124,6 +1164,7 @@ const VERSIONS = [
   '글 되돌리기, 버전 표시, 달력에 사진, 영상 빨리 열기',
   '연도와 달 바로 이동, 기본 배경 4가지',
   '사진 용량 줄이기와 원본 저장 스위치, 기념일 수정',
+  '화면이 확대되지 않게 고침 (사진 크게 보기에서만 확대)',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

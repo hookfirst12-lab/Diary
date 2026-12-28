@@ -188,3 +188,12 @@ header h2 button::after{content:"";display:inline-block;width:7px;height:7px;mar
 #bgList i{display:block;aspect-ratio:3/5;margin-bottom:4px;border-radius:10px;border:1px solid #d5e1e9;background:center/cover}
 #bgList .on{color:#222;font-weight:600}
 #bgList .on i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent,#9ccbe8);border-color:transparent}
+
+/* ===== 화면 확대 막기 ===== */
+html,body{touch-action:pan-x pan-y}
+/* 글씨가 16px보다 작은 입력칸은 누를 때 아이폰이 저절로 확대함 */
+input,textarea{font-size:max(16px,calc(var(--fs,16px) + 1px))!important}
+select:not(#jYear){font-size:max(16px,var(--fs,16px))!important}
+/* 사진 크게 보기는 앱이 직접 확대를 처리 */
+#viewer{touch-action:none;overflow:hidden}
+#vStage img{will-change:transform;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
