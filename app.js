@@ -39,7 +39,7 @@ const readEntry = async d => {
 };
 
 function show(id) {
-  ['lock', 'cal', 'editor', 'settings', 'search'].forEach(s => $(s).hidden = s !== id);
+  ['lock', 'cal', 'editor', 'settings', 'search', 'stats'].forEach(s => $(s).hidden = s !== id);
   scrollTo(0, 0);
 }
 // 오류가 나면 알려주고, 처리 중에는 중복 실행을 막음
@@ -76,6 +76,8 @@ $('unlock').onclick = run(async () => {
   if (!await get('kv', 'bak')) await write(s => s('kv').put(Date.now(), 'bak'));
   await applyBg();
   await applyInk();
+  await applyAccent();
+  await applyFont();
   await drawCalendar();
   show('cal');
 });
@@ -292,6 +294,92 @@ async function applyInk() {
 $('ink').onchange = run(async () => { const c = $('ink').value; await write(s => s('kv').put(c, 'ink')); await applyInk(); });
 $('inkClear').onclick = run(async () => { await write(s => s('kv').delete('ink')); await applyInk(); });
 
+// ---------- 강조색 ----------
+async function applyAccent() {
+  const c = await get('kv', 'accent') || '#5b6cff';
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const root = document.documentElement.style;
+  root.setProperty('--accent', c);
+  // 밝은 강조색 위에는 검은 글씨
+  root.setProperty('--on-accent', r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#222222' : '#ffffff');
+  $('accent').value = c;
+}
+$('accent').onchange = run(async () => { const c = $('accent').value; await write(s => s('kv').put(c, 'accent')); await applyAccent(); });
+$('accentClear').onclick = run(async () => { await write(s => s('kv').delete('accent')); await applyAccent(); });
+
+// ---------- 글꼴, 글자 크기 ----------
+async function applyFont() {
+  const font = await get('kv', 'font') || '', size = await get('kv', 'size') || '16';
+  const root = document.documentElement.style;
+  if (font) root.setProperty('--font', "'DiaryMyeongjo', serif");
+  else root.removeProperty('--font');
+  root.setProperty('--fs', size + 'px');
+  $('font').value = font;
+  $('size').value = size;
+}
+['font', 'size'].forEach(id => $(id).onchange = run(async () => {
+  const v = $(id).value;
+  await write(s => s('kv').put(v, id));
+  await applyFont();
+}));
+
+// ---------- 월별 기분 통계 ----------
+let statMonth;
+async function drawStats() {
+  const y = statMonth.getFullYear(), m = statMonth.getMonth();
+  const prefix = `${y}-${pad(m + 1)}`;
+  const count = MOODS.map(() => 0);
+  for (const d of (await keys('entries')).filter(d => d.startsWith(prefix))) {
+    const i = MOODS.indexOf((await readEntry(d)).mood);
+    if (i >= 0) count[i]++;
+  }
+  const total = count.reduce((x, n) => x + n, 0);
+  $('statTitle').textContent = `${y}년 ${m + 1}월 기분`;
+  $('bars').textContent = total ? `기분을 남긴 날: ${total}일` : '이 달에는 남긴 기분이 없어요';
+  MOODS.forEach((face, i) => {
+    const row = document.createElement('div'), bar = document.createElement('progress'), n = document.createElement('span');
+    row.className = 'bar';
+    bar.max = total || 1;
+    bar.value = count[i];
+    n.textContent = count[i] + '일';
+    row.append(face, bar, n);
+    $('bars').append(row);
+  });
+}
+$('openStats').onclick = run(async () => { statMonth = new Date(view.getFullYear(), view.getMonth(), 1); await drawStats(); show('stats'); });
+const statMove = n => run(async () => { statMonth = new Date(statMonth.getFullYear(), statMonth.getMonth() + n, 1); await drawStats(); });
+$('statPrev').onclick = statMove(-1);
+$('statNext').onclick = statMove(1);
+$('closeStats').onclick = () => show('settings');
+
+// ---------- 비밀번호 변경: 모든 데이터를 새 비밀번호로 다시 암호화 ----------
+$('openPw').onclick = () => $('pwBox').hidden = !$('pwBox').hidden;
+$('changePw').onclick = run(async () => {
+  const next = $('pwNew').value;
+  if (next.length < 6 || next !== $('pwNew2').value) return alert('새 비밀번호는 6자 이상, 두 칸이 같아야 해요');
+  try { await openData(meta.check, await makeKey($('pwOld').value, meta.salt)); }
+  catch { return alert('지금 비밀번호가 달라요'); }
+  $('changePw').textContent = '변경 중… 앱을 닫지 마세요';
+  try {
+    await saving;
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const newKey = await makeKey(next, salt);
+    const rows = [];
+    for (const s of ['entries', 'media'])
+      for (const k of await keys(s)) rows.push([s, k, await lockData(await openData(await get(s, k)), newKey)]);
+    const bg = await get('kv', 'bg');
+    if (bg) rows.push(['kv', 'bg', await lockData(await openData(bg), newKey)]);
+    const newMeta = { salt, check: await lockData(enc.encode('ok'), newKey) };
+    // 전부 한 번에 바꿈: 중간에 실패하면 예전 상태 그대로
+    await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); });
+    key = newKey;
+    meta = newMeta;
+    $('pwOld').value = $('pwNew').value = $('pwNew2').value = '';
+    $('pwBox').hidden = true;
+    alert('비밀번호를 바꿨어요. 새 비밀번호로 백업을 다시 만들어주세요.');
+  } finally { $('changePw').textContent = '변경하기'; }
+});
+
 // ---------- 검색 ----------
 function drawResults() {
   const q = $('q').value.trim().toLowerCase();
@@ -339,6 +427,9 @@ $('backup').onclick = run(async () => {
   const bg = await get('kv', 'bg');
   if (bg) head.bg = add(bg);
   head.ink = await get('kv', 'ink');
+  head.accent = await get('kv', 'accent');
+  head.font = await get('kv', 'font');
+  head.size = await get('kv', 'size');
   const json = enc.encode(JSON.stringify(head));
   backupFile = new File([new Uint32Array([json.length]), json, ...parts],
     `diary-${ymd(new Date())}.diary`, { type: 'application/octet-stream' });
@@ -378,6 +469,9 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
     s('kv').put(newMeta, 'meta');
     if (bg) s('kv').put(bg, 'bg');
     if (head.ink) s('kv').put(head.ink, 'ink');
+    if (head.accent) s('kv').put(head.accent, 'accent');
+    if (head.font) s('kv').put(head.font, 'font');
+    if (head.size) s('kv').put(head.size, 'size');
     rows.forEach(([name, k, v]) => s(name).put(v, k));
   });
   alert('불러왔어요. 백업 때의 비밀번호로 열어주세요.');

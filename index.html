@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="일기">
@@ -49,6 +49,12 @@
   <button id="del" class="sub">이 날 일기 삭제</button>
 </section>
 
+<section id="stats" hidden>
+  <header><button id="closeStats">닫기</button><h2 id="statTitle"></h2><span></span></header>
+  <header><button id="statPrev">‹ 이전 달</button><h2></h2><button id="statNext">다음 달 ›</button></header>
+  <div id="bars"></div>
+</section>
+
 <section id="search" hidden>
   <header><button id="closeSearch">닫기</button><h2>일기 검색</h2><span></span></header>
   <input id="q" type="search" placeholder="예: 여행">
@@ -61,6 +67,18 @@
   <button id="bgClear" class="sub">기본 배경으로</button>
   <label class="btn sub">달력 글자색 고르기 <input id="ink" type="color" value="#222222"></label>
   <button id="inkClear" class="sub">기본 글자색으로</button>
+  <label class="btn sub">버튼·날짜 강조색 고르기 <input id="accent" type="color" value="#5b6cff"></label>
+  <button id="accentClear" class="sub">기본 강조색으로</button>
+  <label class="btn sub">글꼴 <select id="font"><option value="">기본 (고딕)</option><option value="serif">명조</option></select></label>
+  <label class="btn sub">글자 크기 <select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></label>
+  <button id="openStats">📊 월별 기분 통계</button>
+  <button id="openPw" class="sub">비밀번호 변경</button>
+  <div id="pwBox" hidden>
+    <input id="pwOld" type="password" placeholder="지금 비밀번호">
+    <input id="pwNew" type="password" placeholder="새 비밀번호 (6자 이상)">
+    <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력">
+    <button id="changePw">변경하기</button>
+  </div>
   <button id="backup">백업 파일 만들기</button>
   <button id="share" hidden>백업 파일 저장하기</button>
   <label class="btn sub">백업 파일 불러오기<input class="restore" type="file" hidden></label>
