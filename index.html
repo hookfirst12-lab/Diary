@@ -6,12 +6,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="일기">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>일기</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="bg"></div>
 <section id="lock">
   <h1>나의 일기</h1>
   <p id="lockMsg"></p>
@@ -22,6 +24,7 @@
 </section>
 
 <section id="cal" hidden>
+  <div class="card">
   <header>
     <button id="prev" aria-label="이전 달">‹</button>
     <h2 id="month"></h2>
@@ -30,6 +33,8 @@
   </header>
   <div class="grid week"><b>일</b><b>월</b><b>화</b><b>수</b><b>목</b><b>금</b><b>토</b></div>
   <div class="grid" id="days"></div>
+  </div>
+  <button id="preview"><img id="pvImg" alt="" hidden><span><b id="pvDate"></b><span id="pvText"></span></span></button>
 </section>
 
 <section id="editor" hidden>

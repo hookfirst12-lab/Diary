@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-let db, key, meta, view = new Date(), day, media = [], dirty = false, urls = [], bgUrl, backupFile, busy = false;
+let db, key, meta, view = new Date(), day, media = [], dirty = false, urls = [], bgUrl, backupFile, busy = false, sel, pvUrl;
 
 // ---------- 저장소(IndexedDB): 아이폰 안의 작은 데이터베이스 ----------
 const openDB = () => new Promise((ok, no) => {
@@ -91,10 +91,31 @@ async function drawCalendar() {
     b.textContent = n;
     if (has.has(d)) b.classList.add('has');
     if (d === ymd(new Date())) b.classList.add('today');
-    b.onclick = run(() => openDay(d));
+    b.dataset.d = d;
+    b.onclick = run(() => select(d));
     box.append(b);
   }
+  // 보고 있는 달에 선택한 날이 없으면 오늘(또는 1일)을 선택
+  const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
+  if (!sel || !sel.startsWith(prefix)) sel = today.startsWith(prefix) ? today : `${prefix}-01`;
+  await select(sel);
 }
+
+// ---------- 하단 미리보기 ----------
+async function select(d) {
+  sel = d;
+  document.querySelectorAll('#days button').forEach(b => b.classList.toggle('sel', b.dataset.d === d));
+  const e = await readEntry(d);
+  if (pvUrl) URL.revokeObjectURL(pvUrl);
+  pvUrl = null;
+  const photo = e.media.find(m => m.type.startsWith('image'));
+  if (photo) pvUrl = URL.createObjectURL(new Blob([await openData(await get('media', photo.id))], { type: photo.type }));
+  $('pvImg').hidden = !pvUrl;
+  if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
+  $('pvDate').textContent = `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  $('pvText').textContent = e.text.trim() || (e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기');
+}
+$('preview').onclick = run(() => openDay(sel));
 const move = n => run(async () => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); await drawCalendar(); });
 $('prev').onclick = move(-1);
 $('next').onclick = move(1);
@@ -178,7 +199,7 @@ async function applyBg() {
   const bg = await get('kv', 'bg');
   if (bgUrl) URL.revokeObjectURL(bgUrl);
   bgUrl = bg ? URL.createObjectURL(new Blob([await openData(bg)])) : null;
-  document.body.style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
+  $('bg').style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
 }
 $('openSet').onclick = () => { $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
