@@ -139,12 +139,64 @@ $('noPw').onclick = run(async () => {
 // ---------- 달력 ----------
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// 작은 사진(썸네일): 큰 사진을 매번 풀면 느려서, 작게 줄인 것을 일기 안에 함께 암호화해 둠
+let thumbUrls = [], thumbTurn = 0;
+async function makeThumb(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = document.createElement('canvas'), n = 132, side = Math.min(img.naturalWidth, img.naturalHeight);
+    c.width = c.height = n;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, n, n);
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, n, n);
+    return c.toDataURL('image/jpeg', 0.75).split(',')[1];
+  } catch { return ''; }
+  finally { URL.revokeObjectURL(url); }
+}
+function addThumb(b, data) {
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
+  img.alt = '';
+  img.className = 'thumb';
+  thumbUrls.push(img.src);
+  b.classList.add('pic');
+  b.append(img);
+}
+// 예전에 넣은 사진은 달력을 볼 때 뒤에서 하나씩 작은 사진을 만들어 둠
+async function fillThumbs(todo) {
+  const turn = ++thumbTurn;
+  for (const [d, photo, b] of todo) {
+    while (busy) await new Promise(ok => setTimeout(ok, 200));
+    if (turn !== thumbTurn) return;
+    const rec = await get('media', mk(photo.id));
+    if (!rec) continue;
+    const thumb = await makeThumb(new Blob([await openData(rec)], { type: photo.type }));
+    while (busy) await new Promise(ok => setTimeout(ok, 200));
+    if (turn !== thumbTurn) return;
+    if (!thumb) { b.classList.toggle('has', !b.dataset.mood); continue; }
+    addThumb(b, thumb);
+    await (saving = saving.catch(() => {}).then(async () => {
+      const e = await readEntry(d), x = e.media.find(m => m.id === photo.id);
+      if (!x) return;
+      x.thumb = thumb;
+      const v = await lockData(enc.encode(JSON.stringify(e)));
+      await write(s => s('entries').put(v, d));
+    }));
+  }
+}
 async function drawCalendar() {
   const y = view.getFullYear(), m = view.getMonth();
   const has = new Set(await keys('entries'));
   $('month').textContent = `${y}년 ${m + 1}월`;
   const box = $('days');
   box.textContent = '';
+  thumbUrls.forEach(u => URL.revokeObjectURL(u));
+  thumbUrls = [];
+  const todo = [];
   for (let i = 0; i < new Date(y, m, 1).getDay(); i++) box.append(document.createElement('span'));
   for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) {
     const b = document.createElement('button'), d = ymd(new Date(y, m, n));
@@ -153,9 +205,11 @@ async function drawCalendar() {
     num.textContent = n;
     b.append(num);
     if (has.has(d)) {
-      const face = (await readEntry(d)).mood;
-      if (face) { b.classList.add('mood'); b.dataset.mood = face; }
-      else b.classList.add('has');
+      const e = await readEntry(d), photo = e.media.find(x => x.type.startsWith('image'));
+      if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; }
+      else if (!photo) b.classList.add('has');
+      if (photo && photo.thumb) addThumb(b, photo.thumb);
+      else if (photo) todo.push([d, photo, b]);
     }
     if (d === ymd(new Date())) b.classList.add('today');
     b.dataset.d = d;
@@ -169,6 +223,7 @@ async function drawCalendar() {
   if (!sel || !sel.startsWith(prefix)) sel = today.startsWith(prefix) ? today : `${prefix}-01`;
   await select(sel);
   await drawNotices(has);
+  fillThumbs(todo).catch(() => {});
 }
 
 // ---------- 알림: 백업 / 지난 해 오늘 ----------
@@ -212,11 +267,21 @@ function drawMedia() {
   $('media').textContent = '';
   media.forEach((m, i) => {
     const wrap = document.createElement('div');
-    const el = document.createElement(m.type.startsWith('video') ? 'video' : 'img');
-    el.src = URL.createObjectURL(m.blob);
-    urls.push(el.src);
-    el.controls = el.playsInline = true;
-    if (el.tagName === 'IMG') el.onclick = () => openViewer(media.map(({ type, blob }) => ({ type, blob })), i);
+    const el = document.createElement(!m.blob ? 'button' : m.type.startsWith('video') ? 'video' : 'img');
+    if (m.blob) {
+      el.src = URL.createObjectURL(m.blob);
+      urls.push(el.src);
+      el.controls = el.playsInline = true;
+    } else {
+      el.className = 'play';
+      el.textContent = '▶ 영상 불러오기';
+      el.onclick = run(async () => {
+        el.textContent = '불러오는 중…';
+        try { m.blob = await loadMedia(m); } catch { el.textContent = '영상을 열지 못했어요'; return; }
+        drawMedia();
+      });
+    }
+    if (el.tagName === 'IMG') el.onclick = () => openViewer(media.map(({ id, type, blob }) => ({ id, type, blob })), i);
     const x = document.createElement('button');
     x.className = 'sub';
     x.textContent = '첨부 삭제';
@@ -225,23 +290,46 @@ function drawMedia() {
     $('media').append(wrap);
   });
 }
+const loadMedia = async m => new Blob([await openData(await get('media', mk(m.id)))], { type: m.type });
 async function openDay(d) {
+  await saving.catch(() => {});
   const e = await readEntry(d);
   const list = [];
   for (const m of e.media) {
-    const rec = await get('media', mk(m.id));
-    if (!rec) continue;
-    list.push({ ...m, blob: new Blob([await openData(rec)], { type: m.type }) });
+    // 영상은 크니까 재생을 누를 때 풀어서 일기가 빨리 열리게 함
+    list.push(m.type.startsWith('video') ? { ...m } : { ...m, blob: await loadMedia(m) });
   }
   day = d; media = list; dirty = false; mood = e.mood || '';
   $('status').textContent = '';
   drawMoods();
   $('dateTitle').textContent = d;
   $('text').value = e.text;
+  resetUndo(e.text);
   drawMedia();
   show('editor');
 }
-$('text').oninput = () => changed();
+// ---------- 글 되돌리기 (Ctrl+Z처럼) ----------
+let undos = [], lastText = '', groupAt = 0, base = '', kept = false;
+function resetUndo(text) { undos = []; lastText = base = text; groupAt = 0; kept = false; $('undo').disabled = true; }
+$('text').oninput = () => {
+  const now = $('text').value;
+  // 2초 동안 쓴 글을 한 묶음으로. 한꺼번에 많이 바뀌면 바로 새 묶음
+  if (Date.now() - groupAt > 2000 || Math.abs(now.length - lastText.length) > 5) {
+    undos.push(lastText);
+    if (undos.length > 200) undos.shift();
+    groupAt = Date.now();
+  }
+  lastText = now;
+  $('undo').disabled = false;
+  changed();
+};
+$('undo').onclick = () => {
+  if (!undos.length) return;
+  $('text').value = lastText = undos.pop();
+  groupAt = 0;
+  $('undo').disabled = !undos.length;
+  changed();
+};
 
 // ---------- 기분 ----------
 function drawMoods() {
@@ -283,7 +371,8 @@ $('files').onchange = run(async e => {
   for (const f of picked) {
     if (f.type.startsWith('video') && f.size > 100 * 1024 * 1024) { alert(f.name + ': 영상은 100MB 이하만 첨부할 수 있어요'); continue; }
     const blob = await shrink(f);
-    media.push({ id: crypto.randomUUID(), type: blob.type, blob, fresh: true });
+    const thumb = blob.type.startsWith('image') ? await makeThumb(blob) : '';
+    media.push({ id: crypto.randomUUID(), type: blob.type, blob, fresh: true, ...(thumb && { thumb }) });
     changed();
   }
   drawMedia();
@@ -308,10 +397,12 @@ async function saveDay() {
   const old = (await readEntry(d)).media;
   const added = [];
   for (const m of list.filter(m => m.fresh)) added.push([m.id, await lockData(await m.blob.arrayBuffer())]);
-  const body = { text, mood: face, media: list.map(({ id, type }) => ({ id, type })) };
+  const body = { text, mood: face, media: list.map(({ id, type, thumb }) => ({ id, type, thumb })) };
   const locked = await lockData(enc.encode(JSON.stringify(body)));
   const gone = old.filter(o => !list.some(m => m.id === o.id));
-  const bin = gone.length ? await binWith(d, { text: '', media: gone }) : null;
+  // 글이 절반 넘게 사라졌으면 지우기 전 글을 휴지통에 한 번 보관
+  const lost = !kept && base.trim().length >= 10 && text.trim().length < base.trim().length / 2;
+  const bin = gone.length || lost ? await binWith(d, { text: lost ? base : '', media: gone, cut: lost }) : null;
   await write(s => {
     if (bin) s('kv').put(bin, 'trash');
     added.forEach(([id, v]) => s('media').put(v, mk(id)));
@@ -319,6 +410,8 @@ async function saveDay() {
     else s('entries').delete(d);
   });
   list.forEach(m => m.fresh = false);
+  if (lost) kept = true;
+  if (d === day && text.length > base.length) { base = text; kept = false; }
   if (at === version) { dirty = false; $('status').textContent = '저장됨'; }
 }
 async function closeEditor() {
@@ -713,6 +806,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   try {
     const test = v => openData(v, newKey).catch(() => { throw new Error('백업 파일이 손상됐어요. 지금 일기는 그대로 있어요.'); });
     // 2) 옆에 쌓아두면서 제대로 열리는지 확인
+    await saving.catch(() => {});
     wait('불러오는 중…');
     const rows = [];
     for (const o of head.entries) { const v = await take(o); await test(v); rows.push(['entries', o.k, v]); }
@@ -769,7 +863,7 @@ async function drawTrash() {
     const row = document.createElement('div'), back = document.createElement('button'), del = document.createElement('button');
     box.className = 'tr';
     title.textContent = `${t.d} ${t.entry.mood || ''} `;
-    left.textContent = `${Math.max(1, Math.ceil(30 - (Date.now() - t.at) / DAY))}일 남음`;
+    left.textContent = `${t.entry.cut ? '지우기 전 글 · ' : ''}${Math.max(1, Math.ceil(30 - (Date.now() - t.at) / DAY))}일 남음`;
     text.textContent = [t.entry.text.trim().slice(0, 80), t.entry.media.length && `첨부 ${t.entry.media.length}개`].filter(Boolean).join(' · ');
     back.textContent = '되살리기';
     back.onclick = run(() => revive(t.id));
@@ -787,12 +881,13 @@ async function drawTrash() {
   }
 }
 async function revive(id) {
+  await saving.catch(() => {});
   const list = await readTrash(), t = list.find(x => x.id === id);
   if (!t) return;
   // 그날 새로 쓴 일기가 있으면 지우지 않고 뒤에 이어 붙임
   const now = await readEntry(t.d);
   const body = {
-    text: [now.text, t.entry.text].filter(x => x.trim()).join('\n\n'),
+    text: t.entry.text.includes(now.text.trim()) ? t.entry.text : [now.text, t.entry.text].filter(x => x.trim()).join('\n\n'),
     mood: now.mood || t.entry.mood || '',
     media: [...now.media, ...t.entry.media],
   };
@@ -821,7 +916,7 @@ async function drawViewer() {
   $('vStage').textContent = '';
   if (vUrl) URL.revokeObjectURL(vUrl);
   vUrl = null;
-  const blob = m.blob || new Blob([await openData(await get('media', mk(m.id)))], { type: m.type });
+  const blob = m.blob || await loadMedia(m);
   if (turn !== vTurn) return; // 그사이 다른 사진으로 넘어감
   const el = document.createElement(m.type.startsWith('video') ? 'video' : 'img');
   vUrl = el.src = URL.createObjectURL(blob);
@@ -908,6 +1003,7 @@ document.addEventListener('visibilitychange', async () => {
     if (key && dirty) save().catch(() => {});
     return;
   }
+  if (swReg) swReg.update().catch(() => {});
   if (!key || !hiddenAt || !$('wait').hidden) return;
   if (meta.open || Date.now() - hiddenAt < 300000) {
     if (!$('cal').hidden && !busy) { drawDdays(); await drawCalendar(); }
@@ -917,5 +1013,54 @@ document.addEventListener('visibilitychange', async () => {
   catch { alert('저장하지 못해 잠그지 않았어요. 저장 공간을 확인해주세요.'); }
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// ---------- 버전 ----------
+const VERSIONS = [
+  '첫 버전: 달력, 일기, 사진·영상, 비밀번호, 백업',
+  '달력을 아래로 옮기고 미리보기 추가',
+  '달력과 미리보기로 화면 꽉 채우기',
+  '자동 저장, 백업 알림, 사진 압축, 검색, 기분, 작년 오늘',
+  '글자색 바꾸기',
+  '버튼·날짜 색 바꾸기',
+  '비밀번호 변경, 기분 통계, 글꼴과 글자 크기',
+  '기념일과 디데이',
+  '이모지를 넣으면 날짜가 밀리던 문제 고침',
+  '위쪽 흐림 고침, 비밀번호 없이 쓰기',
+  '다이어리 디자인과 수채화 배경',
+  '비밀번호 스위치',
+  '저장 보호',
+  '시작 화면에도 내 배경 사진',
+  "이름을 '여느 날'로, 수채화 아이콘",
+  '설정 화면 정리',
+  '휴지통, 안전한 불러오기, 텍스트 내보내기, 사진 모아보기',
+  '글 되돌리기, 버전 표시, 달력에 사진, 영상 빨리 열기',
+];
+$('verNow').textContent = VERSIONS.length;
+for (const v of [...VERSIONS].reverse()) {
+  const li = document.createElement('li');
+  li.textContent = v;
+  $('verList').append(li);
+}
+$('openVer').onclick = () => $('verBox').hidden = !$('verBox').hidden;
+let swReg;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
+  swReg = reg;
+  const hadOld = !!navigator.serviceWorker.controller;
+  const watch = w => {
+    if (!w) return;
+    const ready = () => { if (hadOld && w.state === 'activated') $('newVer').hidden = false; };
+    w.addEventListener('statechange', ready);
+    ready();
+  };
+  watch(reg.installing || reg.waiting);
+  reg.addEventListener('updatefound', () => watch(reg.installing));
+}).catch(() => {});
+$('newVer').onclick = run(async () => { await saving.catch(() => {}); location.reload(); });
+$('checkVer').onclick = run(async () => {
+  if (!$('newVer').hidden) return location.reload();
+  $('verMsg').textContent = '확인 중…';
+  try {
+    await swReg.update();
+    $('verMsg').textContent = swReg.installing || swReg.waiting ? '새 버전을 받는 중이에요. 잠시 뒤 달력 위에 알려드려요.' : '최신 버전이에요';
+  } catch { $('verMsg').textContent = '확인하지 못했어요. 인터넷 연결을 봐주세요.'; }
+});
 init().catch(() => alert('저장소를 열 수 없어요. 개인정보 보호 모드인지 확인해주세요.'));

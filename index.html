@@ -25,6 +25,7 @@
 </section>
 
 <section id="cal" hidden>
+  <button id="newVer" class="notice" hidden>✨ 새 버전이 도착했어요. 눌러서 적용하기</button>
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
   <div id="ddays"></div>
@@ -45,6 +46,7 @@
 <section id="editor" hidden>
   <header><span id="status"></span><h2 id="dateTitle"></h2><button id="save">완료</button></header>
   <div id="moods"></div>
+  <button id="undo" class="mini" disabled>↶ 글 되돌리기</button>
   <textarea id="text" placeholder="오늘은 어떤 하루였나요?"></textarea>
   <label class="btn">사진·영상 추가<input id="files" type="file" accept="image/*,video/*" multiple hidden></label>
   <div id="media"></div>
@@ -126,6 +128,13 @@
     <button id="exportText" class="row go"><span>글만 텍스트 파일로 내보내기<small>앱 없이도 읽을 수 있어요</small></span></button>
   </div>
   <p id="keep"></p>
+
+  <h3>앱 정보</h3>
+  <div class="group">
+    <button id="openVer" class="row go"><span>버전 <b id="verNow"></b></span></button>
+    <div id="verBox" class="inner" hidden><ol id="verList" reversed></ol></div>
+    <button id="checkVer" class="row go"><span>업데이트 확인<small id="verMsg"></small></span></button>
+  </div>
 </section>
 <div id="viewer" hidden>
   <div id="vStage"></div>
