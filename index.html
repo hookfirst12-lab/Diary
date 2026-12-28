@@ -20,6 +20,7 @@
   <input id="pw" type="password" placeholder="비밀번호">
   <input id="pw2" type="password" placeholder="비밀번호 다시 입력" hidden>
   <button id="unlock">열기</button>
+  <button id="noPw" class="sub" hidden>비밀번호 없이 쓰기</button>
   <label class="btn sub">백업 파일 불러오기<input class="restore" type="file" hidden></label>
 </section>
 
@@ -82,10 +83,11 @@
     <div id="ddList"></div>
   </div>
   <button id="openStats">📊 월별 기분 통계</button>
+  <button id="togglePw" class="sub"></button>
   <button id="openPw" class="sub">비밀번호 변경</button>
   <div id="pwBox" hidden>
     <input id="pwOld" type="password" placeholder="지금 비밀번호">
-    <input id="pwNew" type="password" placeholder="새 비밀번호 (6자 이상)">
+    <input id="pwNew" type="password" placeholder="새 비밀번호 (1자 이상)">
     <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력">
     <button id="changePw">변경하기</button>
   </div>
