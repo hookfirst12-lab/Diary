@@ -40,7 +40,8 @@ const readEntry = async d => {
 };
 
 function show(id) {
-  ['lock', 'cal', 'editor', 'settings', 'search', 'stats', 'gallery', 'trash'].forEach(s => $(s).hidden = s !== id);
+  ['lock', 'cal', 'editor', 'settings', 'search', 'stats', 'gallery', 'trash'].forEach(s => $(s).hidden = s !== id && !(s === 'cal' && id === 'editor'));
+  $('dim').hidden = id !== 'editor';
   scrollTo(0, 0);
 }
 // 오류가 나면 알려주고, 처리 중에는 중복 실행을 막음
@@ -190,40 +191,129 @@ async function fillThumbs(todo) {
     }));
   }
 }
-async function drawCalendar() {
-  const y = view.getFullYear(), m = view.getMonth();
-  const has = new Set(await keys('entries'));
-  $('month').textContent = `${y}년 ${m + 1}월`;
-  const box = $('days');
-  box.textContent = '';
-  thumbUrls.forEach(u => URL.revokeObjectURL(u));
-  thumbUrls = [];
-  const todo = [];
-  for (let i = 0; i < new Date(y, m, 1).getDay(); i++) box.append(document.createElement('span'));
+// ---------- 공휴일 ----------
+// 설날·부처님오신날·추석은 음력이라 1990~2050년 날짜를 미리 계산해 둠 (해마다 12글자: 월일 3개)
+const LUNAR = '012705021003021505210922020405100911012305280930021005180920013105070909021905240927020805140916012805031005021605220924020505110912012405011001021205190921020105080911012205260928020905150918012905051006021805240925020705120914012605021003021405210922020305100912012305280930021005170919013105060908021905250927020805140915012805031004021605220924020505120913012504301001021205190921020105080910012205270929021005150917012905051006021705240925020705130915012705021003021305200922020305090912012305281001021105160919013105060908021905250927020805150916012805031004021505220924020405110913012404301002021205180921020105070910012205260928021005160917013005051005021705240925020605130915012605021004021405200922020205090911012305280930';
+// 선거일과 임시공휴일은 정해질 때마다 여기에 추가
+const EXTRA = {
+  '2012-04-11': '국회의원 선거일', '2012-12-19': '대통령 선거일', '2014-06-04': '지방선거일', '2015-08-14': '임시공휴일', '2016-04-13': '국회의원 선거일',
+  '2016-05-06': '임시공휴일', '2017-05-09': '대통령 선거일', '2018-06-13': '지방선거일', '2020-04-15': '국회의원 선거일', '2020-08-17': '임시공휴일',
+  '2022-03-09': '대통령 선거일', '2022-06-01': '지방선거일', '2023-10-02': '임시공휴일', '2024-04-10': '국회의원 선거일', '2024-10-01': '임시공휴일',
+  '2025-01-27': '임시공휴일', '2025-06-03': '대통령 선거일', '2026-06-03': '지방선거일', '2028-04-12': '국회의원 선거일',
+};
+const holCache = {};
+function holidays(y) {
+  if (holCache[y]) return holCache[y];
+  const list = []; // [날짜, 이름, 대체공휴일 방식]
+  const at = (m, d, k = 0) => ymd(new Date(y, m - 1, d + k));
+  const add = (when, name, rule) => list.push([when, name, rule]);
+  // 토·일요일이나 다른 공휴일과 겹치면 대체공휴일이 생기는 해부터 'sat'
+  const from = year => y >= year ? 'sat' : '';
+  add(at(1, 1), '새해 첫날');
+  add(at(3, 1), '삼일절', from(2022));
+  if (y <= 2005) add(at(4, 5), '식목일');
+  if (y >= 2026) add(at(5, 1), '노동절', 'sat');
+  add(at(5, 5), '어린이날', from(2014));
+  add(at(6, 6), '현충일');
+  if (y <= 2007 || y >= 2026) add(at(7, 17), '제헌절', from(2026));
+  add(at(8, 15), '광복절', from(2021));
+  add(at(10, 3), '개천절', from(2021));
+  if (y >= 2013 || y === 1990) add(at(10, 9), '한글날', from(2021));
+  add(at(12, 25), '성탄절', from(2023));
+  const l = LUNAR.slice((y - 1990) * 12, (y - 1990) * 12 + 12);
+  if (y >= 1990 && l.length === 12) {
+    const [s, b, c] = [0, 4, 8].map(i => [Number(l.slice(i, i + 2)), Number(l.slice(i + 2, i + 4))]);
+    for (const [day, name] of [[s, '설날'], [c, '추석']]) for (const k of [-1, 0, 1]) add(at(...day, k), k ? name + ' 연휴' : name, y >= 2014 ? 'sun-' + name : '');
+    add(at(...b), '부처님오신날', from(2023));
+  }
+  const map = new Map();
+  for (const [d, name] of list) map.set(d, map.has(d) ? `${map.get(d)}·${name}` : name);
+  // 대체공휴일: 겹친 날 뒤의 첫 평일
+  const week = d => new Date(d + 'T00:00').getDay(), done = new Set(), subs = [];
+  for (const [d, name, rule] of [...list].sort((p, q) => p[0] < q[0] ? -1 : 1)) {
+    if (!rule) continue;
+    const long = rule.startsWith('sun-'), clash = list.filter(x => x[0] === d).length > 1;
+    if (!(week(d) === 0 || clash || (!long && week(d) === 6))) continue;
+    const once = long ? rule : d;
+    if (done.has(once) || done.has(d)) continue;
+    done.add(once); done.add(d);
+    subs.push([long ? list.filter(x => x[2] === rule).map(x => x[0]).sort().pop() : d, long ? rule.slice(4) : name]);
+  }
+  for (const [d, name] of subs) {
+    const t = new Date(d + 'T00:00');
+    do t.setDate(t.getDate() + 1); while ([0, 6].includes(t.getDay()) || map.has(ymd(t)));
+    map.set(ymd(t), `대체공휴일(${name})`);
+  }
+  for (const d in EXTRA) if (d.startsWith(y + '-') && !map.has(d)) map.set(d, EXTRA[d]);
+  return holCache[y] = map;
+}
+const holiday = d => holidays(Number(d.slice(0, 4))).get(d) || '';
+
+const md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+// 그 달에서 처음 선택할 날: 고른 날 → 오늘 → 1일
+function firstDay(y, m) {
+  const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
+  return sel && sel.startsWith(prefix) ? sel : today.startsWith(prefix) ? today : `${prefix}-01`;
+}
+// 한 달치 칸 만들기 (달력과 넘어가는 종이가 함께 씀)
+let lastTap2 = { at: 0 };
+async function monthCells(y, m, todo) {
+  const cells = [], blank = () => cells.push(document.createElement('span')), pick = firstDay(y, m), jobs = [];
+  for (let i = 0; i < new Date(y, m, 1).getDay(); i++) blank();
   for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) {
-    const b = document.createElement('button'), d = ymd(new Date(y, m, n));
-    const num = document.createElement('span');
+    const b = document.createElement('button'), d = ymd(new Date(y, m, n)), num = document.createElement('span');
     num.className = 'num';
     num.textContent = n;
     b.append(num);
-    if (has.has(d)) {
+    b.dataset.d = d;
+    const hol = holiday(d);
+    if (hol || cells.length % 7 === 0) b.classList.add('red');
+    if (hol) b.setAttribute('aria-label', `${md(d)} ${hol}`);
+    if (d === ymd(new Date())) b.classList.add('today');
+    if (d === pick) b.classList.add('sel');
+    if (special(d).length) b.classList.add('heart');
+    const names = ddays.filter(x => x.date === d).map(x => x.name);
+    if (names.length) {
+      const t = document.createElement('small');
+      t.className = 'dtag';
+      t.textContent = names.join(', ');
+      b.append(t);
+    }
+    // 한 번 누르면 미리보기, 빠르게 두 번 누르면 일기장 열기
+    b.onclick = async () => {
+      const twice = lastTap2.d === d && Date.now() - lastTap2.at < 450;
+      lastTap2 = twice ? { at: 0 } : { d, at: Date.now() };
+      if (!twice) return run(() => select(d))();
+      while (busy) await new Promise(ok => setTimeout(ok, 20));
+      run(() => openDay(d, b))();
+    };
+    cells.push(b);
+    jobs.push([d, b]);
+  }
+  while (cells.length % 7) blank(); // 마지막 줄 빈칸 채우기
+  const fill = async () => {
+    const has = new Set(await keys('entries'));
+    for (const [d, b] of jobs) {
+      if (!has.has(d)) continue;
       const e = await readEntry(d), photo = e.media.find(x => x.type.startsWith('image'));
       if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; }
       else if (!photo) b.classList.add('has');
       if (photo && photo.thumb) addThumb(b, photo.thumb);
-      else if (photo) todo.push([d, photo, b]);
+      else if (photo && todo) todo.push([d, photo, b]);
     }
-    if (d === ymd(new Date())) b.classList.add('today');
-    b.dataset.d = d;
-    if (special(d).length) b.classList.add('heart');
-    b.onclick = run(() => select(d));
-    box.append(b);
-  }
-  while (box.children.length % 7) box.append(document.createElement('span')); // 마지막 줄 빈칸 채우기
-  // 보고 있는 달에 선택한 날이 없으면 오늘(또는 1일)을 선택
-  const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
-  if (!sel || !sel.startsWith(prefix)) sel = today.startsWith(prefix) ? today : `${prefix}-01`;
-  await select(sel);
+    return has;
+  };
+  return { cells, fill };
+}
+async function drawCalendar() {
+  const y = view.getFullYear(), m = view.getMonth(), todo = [], old = thumbUrls;
+  thumbUrls = [];
+  const { cells, fill } = await monthCells(y, m, todo);
+  const has = await fill();
+  $('month').textContent = `${y}년 ${m + 1}월`;
+  $('days').replaceChildren(...cells);
+  setTimeout(() => old.forEach(u => URL.revokeObjectURL(u)), 1500);
+  await select(firstDay(y, m));
   await drawNotices(has);
   fillThumbs(todo).catch(() => {});
 }
@@ -252,37 +342,74 @@ async function select(d) {
   if (photo) pvUrl = URL.createObjectURL(new Blob([await openData(await get('media', mk(photo.id)))], { type: photo.type }));
   $('pvImg').hidden = !pvUrl;
   if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
-  $('pvDate').textContent = `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
-  if (e.mood) $('pvDate').textContent += ' ' + e.mood;
-  if (special(d).length) $('pvDate').textContent += ' ❤️ ' + special(d).join(', ');
-  if (e.text.trim()) paintText($('pvText'), e.text.trim());
+  const line = $('pvDate'), more = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; line.append(x); };
+  line.textContent = md(d) + (e.mood ? ' ' + e.mood : '');
+  if (holiday(d)) more(holiday(d), 'hol');
+  const marks = [...ddays.filter(x => x.date === d).map(x => x.name), ...special(d)];
+  if (marks.length) more('❤️ ' + marks.join(', '), 'mark');
+  // 태그는 날짜 옆에 보여주고, 글 끝에 달아둔 태그는 본문에서 뺌 (문장 중간의 태그는 그대로)
+  tagsOf(e.text).forEach(t => more(t, 'tag'));
+  const body = e.text.normalize('NFC').split('\n').map(l => [l, l.replace(/(\s*#[\p{L}\p{N}_]+)+\s*$/u, x => x.match(TAG).every(isTag) ? '' : x)])
+    .filter(([l, cut]) => cut.trim() || !l.trim()).map(x => x[1]).join('\n').trim();
+  if (body) paintText($('pvText'), body);
+  else if (e.text.trim()) $('pvText').textContent = '';
   else $('pvText').textContent = e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기';
 }
-$('preview').onclick = run(() => openDay(sel));
-const move = n => run(async () => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); await drawCalendar(); });
+$('preview').onclick = run(() => openDay(sel, $('preview')));
+
+// ---------- 달력을 옆으로 밀어서 달 넘기기 (종이가 넘어가는 모양) ----------
+const card = $('days').closest('.card'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+let drag = null, swipedAt = 0;
+// n이 1이면 지금 종이가 왼쪽으로 넘어가고, -1이면 지난달 종이가 왼쪽에서 덮임
+function openLeaf(n) {
+  const t = new Date(view.getFullYear(), view.getMonth() + n, 1), page = document.createElement('div');
+  page.className = 'grid days';
+  const flip = { n, to: t, page, leaf: page };
+  flip.ready = monthCells(t.getFullYear(), t.getMonth()).then(({ cells, fill }) => { page.append(...cells); return fill(); }).catch(() => {});
+  if (n > 0) {
+    flip.leaf = $('days').cloneNode(true);
+    flip.leaf.removeAttribute('id');
+    $('days').style.visibility = 'hidden';
+    $('pages').append(page);
+  }
+  flip.leaf.classList.add('leaf');
+  flip.leaf.setAttribute('aria-hidden', 'true');
+  turnLeaf(flip, 0, 0);
+  $('pages').append(flip.leaf);
+  return flip;
+}
+// p: 0은 넘기기 전, 1은 다 넘긴 상태
+function turnLeaf(flip, p, ms) {
+  const open = flip.n > 0 ? p : 1 - p, s = flip.leaf.style;
+  s.transition = ms ? `transform ${ms}ms cubic-bezier(.35,.1,.3,1)` : 'none';
+  s.transform = `rotateY(${-open * 100}deg)`;
+  s.setProperty('--shade', Math.min(1, open * 1.6));
+}
+function closeLeaf(flip) {
+  flip.leaf.remove();
+  flip.page.remove();
+  $('days').style.visibility = '';
+}
+async function endLeaf(flip, go, ms) {
+  try {
+    flip.leaf.getBoundingClientRect(); // 시작 위치를 먼저 그리게 함
+    turnLeaf(flip, go ? 1 : 0, ms);
+    if (go) $('month').textContent = `${flip.to.getFullYear()}년 ${flip.to.getMonth() + 1}월`;
+    await pause(ms);
+    if (go) { view = flip.to; await drawCalendar(); }
+  } finally { closeLeaf(flip); }
+}
+const move = n => run(async () => {
+  if (calm.matches) { view = new Date(view.getFullYear(), view.getMonth() + n, 1); return drawCalendar(); }
+  const flip = openLeaf(n);
+  await flip.ready;
+  await endLeaf(flip, true, 420);
+});
 $('prev').onclick = move(-1);
 $('next').onclick = move(1);
-
-// ---------- 달력을 옆으로 밀어서 달 넘기기 ----------
-const card = $('days').closest('.card'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-let drag = null, swipedAt = 0;
-function shiftDays(x, ms) {
-  const s = $('days').style;
-  s.transition = ms && !calm.matches ? `transform ${ms}ms ease-out, opacity ${ms}ms` : 'none';
-  s.transform = x ? `translateX(${x}px)` : '';
-  s.opacity = x ? Math.max(0.15, 1 - Math.abs(x) / card.clientWidth) : '';
-}
-const slide = n => run(async () => {
-  const w = card.clientWidth;
-  try {
-    if (!calm.matches) { shiftDays(-n * w, 140); await new Promise(ok => setTimeout(ok, 140)); }
-    view = new Date(view.getFullYear(), view.getMonth() + n, 1);
-    await drawCalendar();
-    if (!calm.matches) { shiftDays(n * w * 0.35, 0); $('days').getBoundingClientRect(); }
-  } finally { shiftDays(0, 160); }
-});
 card.addEventListener('touchstart', e => {
-  if (drag && drag.on) shiftDays(0, 160);
+  if (drag && drag.flip) { closeLeaf(drag.flip); drag = null; }
   const t = e.touches[0];
   drag = e.touches.length === 1 && !busy ? { x: t.clientX, y: t.clientY, at: Date.now(), dx: 0, on: false } : null;
 }, { passive: true });
@@ -291,22 +418,25 @@ card.addEventListener('touchmove', e => {
   const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
   if (!drag.on) {
     if (Math.hypot(dx, dy) < 10) return;
-    if (Math.abs(dx) < Math.abs(dy) * 1.2) { drag = null; return; } // 위아래로 움직이면 넘기지 않음
+    if (Math.abs(dx) < Math.abs(dy) * 1.2 || busy) { drag = null; return; } // 위아래로 움직이면 넘기지 않음
     drag.on = true;
+    if (!calm.matches) drag.flip = openLeaf(dx < 0 ? 1 : -1);
   }
   if (e.cancelable) e.preventDefault();
   drag.dx = dx;
-  shiftDays(dx, 0);
+  if (drag.flip) turnLeaf(drag.flip, Math.min(0.95, Math.max(0, -dx * drag.flip.n) / card.clientWidth), 0);
 }, { passive: false });
-const endDrag = cancelled => () => {
+const endDrag = cancelled => async () => {
   const d = drag;
   drag = null;
   if (!d || !d.on) return;
   swipedAt = Date.now();
+  const n = d.flip ? d.flip.n : d.dx < 0 ? 1 : -1, dist = -d.dx * n;
   // 충분히 밀었거나 짧고 빠르게 튕겼을 때만 넘김
-  const far = Math.abs(d.dx) > card.clientWidth * 0.22 || (Math.abs(d.dx) > 30 && Date.now() - d.at < 250);
-  if (far && !cancelled && !busy) slide(d.dx < 0 ? 1 : -1)();
-  else shiftDays(0, 160);
+  const go = !cancelled && !busy && (dist > card.clientWidth * 0.22 || (dist > 30 && Date.now() - d.at < 250));
+  if (!d.flip) { if (go) move(n)(); return; }
+  if (busy) return closeLeaf(d.flip);
+  run(() => endLeaf(d.flip, go, go ? 320 : 180))();
 };
 card.addEventListener('touchend', endDrag(false));
 card.addEventListener('touchcancel', endDrag(true));
@@ -319,7 +449,7 @@ function drawJump() {
   const y = jDate.getFullYear(), now = new Date().getFullYear();
   const from = Math.min(now - 100, y), to = Math.max(now + 20, y);
   $('jYear').textContent = '';
-  for (let n = to; n >= from; n--) $('jYear').append(new Option(n + '년', n, false, n === y));
+  for (let n = from; n <= to; n++) $('jYear').append(new Option(n + '년', n, false, n === y));
   $('jMonths').textContent = '';
   for (let m = 0; m < 12; m++) {
     const b = document.createElement('button');
@@ -380,7 +510,32 @@ function drawMedia() {
   });
 }
 const loadMedia = async m => new Blob([await openData(await get('media', mk(m.id)))], { type: m.type });
-async function openDay(d) {
+// 누른 자리에서 커지며 열리고, 그 자리로 작아지며 닫힘
+let popFrom = null;
+function popEditor(open) {
+  const el = $('editor');
+  if (calm.matches || !el.animate) return 0;
+  const r = el.getBoundingClientRect(), p = popFrom || { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  el.style.transformOrigin = `${p.x - r.left}px ${p.y - r.top}px`;
+  const steps = [{ transform: 'scale(.12)', opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: 'none', opacity: 1 }];
+  const ms = open ? 300 : 200;
+  el.animate(steps, { duration: ms, easing: 'cubic-bezier(.2,.8,.3,1)', direction: open ? 'normal' : 'reverse', fill: open ? 'none' : 'forwards' });
+  $('dim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, direction: open ? 'normal' : 'reverse', fill: open ? 'none' : 'forwards' });
+  return ms;
+}
+// 키보드가 올라오면 일기장을 그 위까지만 보이게 줄임
+if (window.visualViewport) {
+  const fit = () => {
+    const kb = innerHeight - visualViewport.height - visualViewport.offsetTop;
+    $('editor').style.bottom = kb > 100 ? kb + 8 + 'px' : '';
+  };
+  visualViewport.addEventListener('resize', fit);
+  visualViewport.addEventListener('scroll', fit);
+}
+$('dim').onclick = () => $('save').click();
+async function openDay(d, from) {
+  const at = from && from.getBoundingClientRect();
+  popFrom = at ? { x: at.left + at.width / 2, y: at.top + at.height / 2 } : null;
   await saving.catch(() => {});
   const e = await readEntry(d);
   const list = [];
@@ -396,6 +551,8 @@ async function openDay(d) {
   resetUndo(e.text);
   drawMedia();
   show('editor');
+  $('editor').scrollTop = 0;
+  popEditor(true);
   loadTagBar(d).catch(() => {});
 }
 // ---------- 글 되돌리기 (Ctrl+Z처럼) ----------
@@ -516,9 +673,12 @@ async function saveDay() {
   if (at === version) { dirty = false; $('status').textContent = '저장됨'; }
 }
 async function closeEditor() {
-  media = []; drawMedia(); $('text').value = '';
   await drawCalendar();
+  const ms = $('editor').hidden ? 0 : popEditor(false);
+  if (ms) await new Promise(ok => setTimeout(ok, ms));
   show('cal');
+  [$('editor'), $('dim')].forEach(x => x.getAnimations && x.getAnimations().forEach(m => m.cancel()));
+  media = []; drawMedia(); $('text').value = '';
 }
 $('save').onclick = run(async () => { await save(); await closeEditor(); });
 $('del').onclick = run(async () => {
@@ -601,6 +761,7 @@ async function applyFont() {
   if (font) root.setProperty('--font', "'DiaryMyeongjo', serif");
   else root.removeProperty('--font');
   root.setProperty('--fs', size + 'px');
+  root.setProperty('--lh', Math.round(Math.max(16, Number(size) + 1) * 1.6) + 'px'); // 일기 줄 간격
   $('font').value = font;
   $('size').value = size;
 }
@@ -725,14 +886,23 @@ const special = d => ddays.filter(x => x.type === 'count').flatMap(x => {
   if (years > 0 && d.slice(5) === x.date.slice(5)) return [`${x.name} ${years}주년`];
   return n > 0 && n % 100 === 0 ? [`${x.name} ${n}일`] : [];
 });
+// 그 날짜가 있는 달을 펴고 선택
+async function goDay(d) {
+  sel = d;
+  view = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, 1);
+  await drawCalendar();
+}
+$('today').onclick = run(() => goDay(ymd(new Date())));
 let ddEdit = null; // 수정 중인 기념일
 function drawDdays() {
   if (!ddays.includes(ddEdit)) ddEdit = null;
   $('ddays').textContent = '';
   for (const x of ddays.slice(0, 2)) {
-    const box = document.createElement('div'), b = document.createElement('b');
+    const box = document.createElement('button'), b = document.createElement('b');
     b.textContent = ddayText(x);
     box.append(x.name, b);
+    box.setAttribute('aria-label', `${x.name} ${ddayText(x)}, ${x.date}로 가기`);
+    box.onclick = run(() => goDay(x.date));
     $('ddays').append(box);
   }
   $('ddList').textContent = '';
@@ -902,6 +1072,40 @@ $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show
 
 $('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
+// 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
+for (const [id, close] of [['settings', 'closeSet'], ['search', 'closeSearch'], ['stats', 'closeStats'], ['gallery', 'closeGallery'], ['trash', 'closeTrash']]) {
+  const el = $(id);
+  let g = null;
+  const put = (x, ms) => { el.style.transition = ms ? `transform ${ms}ms ease-out` : 'none'; el.style.transform = x ? `translateX(${x}px)` : ''; };
+  el.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    g = e.touches.length === 1 && !e.target.closest('input,select,textarea') ? { x: t.clientX, y: t.clientY, at: Date.now(), dx: 0, on: false } : null;
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!g) return;
+    const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+    if (!g.on) {
+      if (Math.hypot(dx, dy) < 12) return;
+      if (dx < Math.abs(dy) * 1.5) { g = null; return; }
+      g.on = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    g.dx = Math.max(0, dx);
+    put(g.dx, 0);
+  }, { passive: false });
+  const end = ok => async () => {
+    const d = g;
+    g = null;
+    if (!d || !d.on) return;
+    if (!ok || busy || !(d.dx > innerWidth * 0.28 || (d.dx > 40 && Date.now() - d.at < 250))) return put(0, 160);
+    put(innerWidth, 160);
+    await pause(160);
+    $(close).click();
+    put(0, 0);
+  };
+  el.addEventListener('touchend', end(true));
+  el.addEventListener('touchcancel', end(false));
+}
 $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -1307,6 +1511,7 @@ const VERSIONS = [
   '해시태그와 태그 검색',
   '달력을 옆으로 밀어서 달 넘기기',
   '화면 제목을 가운데로 맞춤',
+  '달력 넘기는 모양, 공휴일, 오늘 버튼, 두 번 눌러 일기 열기, 밀어서 닫기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
