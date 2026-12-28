@@ -29,7 +29,7 @@
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
   <div id="topRow"><div id="ddays"></div><button id="today" aria-label="오늘로 가기">오늘</button></div>
-  <div class="card">
+  <div id="stage"><div class="card">
   <header>
     <button id="prev" aria-label="이전 달">‹</button>
     <h2><button id="month" aria-label="연도와 달 고르기"></button></h2>
@@ -38,8 +38,8 @@
     <button id="openSet" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg></button>
   </header>
   <div class="grid week"><b>일</b><b>월</b><b>화</b><b>수</b><b>목</b><b>금</b><b>토</b></div>
-  <div id="pages"><div class="grid days" id="days"></div></div>
-  </div>
+  <div class="pages"><div class="grid days" id="days"></div></div>
+  </div></div>
   <button id="preview"><img id="pvImg" alt="" hidden><span><b id="pvDate"></b><span id="pvText"></span></span></button>
 </section>
 
