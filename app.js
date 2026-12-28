@@ -77,6 +77,13 @@ async function enter() {
   drawPwMenu();
   await drawCalendar();
   show('cal');
+  askKeep();
+}
+// ---------- 저장 보호: 공간이 부족해도 지우지 말아 달라고 아이폰에 요청 ----------
+async function askKeep() {
+  let kept = false;
+  try { kept = await navigator.storage.persisted() || await navigator.storage.persist(); } catch {}
+  $('keep').textContent = kept ? '🛡️ 저장 보호: 켜짐 (자동 삭제 대상에서 빠짐)' : '⚠️ 저장 보호: 꺼짐 (백업을 더 자주 해주세요)';
 }
 async function newMetaFor(pw, open) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -87,7 +94,6 @@ async function start(pw, open) {
   const { k, m } = await newMetaFor(pw, open);
   await write(s => s('kv').put(m, 'meta'));
   key = k; meta = m;
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   await enter();
 }
 $('unlock').onclick = run(async () => {
@@ -524,7 +530,7 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
-$('openSet').onclick = () => { drawPwMenu(); $('share').hidden = true; show('settings'); };
+$('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
