@@ -263,6 +263,56 @@ const move = n => run(async () => { view = new Date(view.getFullYear(), view.get
 $('prev').onclick = move(-1);
 $('next').onclick = move(1);
 
+// ---------- 달력을 옆으로 밀어서 달 넘기기 ----------
+const card = $('days').closest('.card'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null, swipedAt = 0;
+function shiftDays(x, ms) {
+  const s = $('days').style;
+  s.transition = ms && !calm.matches ? `transform ${ms}ms ease-out, opacity ${ms}ms` : 'none';
+  s.transform = x ? `translateX(${x}px)` : '';
+  s.opacity = x ? Math.max(0.15, 1 - Math.abs(x) / card.clientWidth) : '';
+}
+const slide = n => run(async () => {
+  const w = card.clientWidth;
+  try {
+    if (!calm.matches) { shiftDays(-n * w, 140); await new Promise(ok => setTimeout(ok, 140)); }
+    view = new Date(view.getFullYear(), view.getMonth() + n, 1);
+    await drawCalendar();
+    if (!calm.matches) { shiftDays(n * w * 0.35, 0); $('days').getBoundingClientRect(); }
+  } finally { shiftDays(0, 160); }
+});
+card.addEventListener('touchstart', e => {
+  if (drag && drag.on) shiftDays(0, 160);
+  const t = e.touches[0];
+  drag = e.touches.length === 1 && !busy ? { x: t.clientX, y: t.clientY, at: Date.now(), dx: 0, on: false } : null;
+}, { passive: true });
+card.addEventListener('touchmove', e => {
+  if (!drag) return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 10) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.2) { drag = null; return; } // 위아래로 움직이면 넘기지 않음
+    drag.on = true;
+  }
+  if (e.cancelable) e.preventDefault();
+  drag.dx = dx;
+  shiftDays(dx, 0);
+}, { passive: false });
+const endDrag = cancelled => () => {
+  const d = drag;
+  drag = null;
+  if (!d || !d.on) return;
+  swipedAt = Date.now();
+  // 충분히 밀었거나 짧고 빠르게 튕겼을 때만 넘김
+  const far = Math.abs(d.dx) > card.clientWidth * 0.22 || (Math.abs(d.dx) > 30 && Date.now() - d.at < 250);
+  if (far && !cancelled && !busy) slide(d.dx < 0 ? 1 : -1)();
+  else shiftDays(0, 160);
+};
+card.addEventListener('touchend', endDrag(false));
+card.addEventListener('touchcancel', endDrag(true));
+// 밀다가 손을 뗀 자리의 날짜가 눌리지 않게
+card.addEventListener('click', e => { if (Date.now() - swipedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+
 // ---------- 연·월 바로 이동 (달력, 기분 통계, 사진 모아보기에서 함께 씀) ----------
 let jDate, jGo, jHas = new Set();
 function drawJump() {
@@ -1255,6 +1305,7 @@ const VERSIONS = [
   '사진 용량 줄이기와 원본 저장 스위치, 기념일 수정',
   '화면이 확대되지 않게 고침 (사진 크게 보기에서만 확대)',
   '해시태그와 태그 검색',
+  '달력을 옆으로 밀어서 달 넘기기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
