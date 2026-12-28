@@ -106,3 +106,50 @@ textarea{min-height:35vh;resize:vertical;line-height:32px;padding:0 12px;backgro
 
 /* 시작 화면에 내 사진이 깔리면 글씨 뒤에 반투명 종이를 둠 */
 #lock.photo{width:calc(100% - 40px);max-width:440px;margin-top:24vh;padding:34px 24px 26px;border-radius:18px 22px 17px 23px;background:rgba(255,254,250,.82)}
+
+/* ===== 설정: 종류별 묶음 ===== */
+#settings{gap:0}
+#settings h3{font:600 15px 'DiaryMyeongjo',serif;color:#4a6c84;margin:18px 6px 6px}
+.group{background:#fff;border:1px solid #dde8ef;border-radius:16px;overflow:hidden;flex:none}
+.group>*+*{border-top:1px solid #e8eff4}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 14px;background:none;border-radius:0;color:#2b3640;text-align:left}
+.group>button.row+*{border-top:1px solid #e8eff4}
+.row>:first-child{flex:1}
+.row.go{justify-content:space-between}
+.row.go::after{content:"›";font-size:20px;color:#8fa5b4}
+.row select{margin:0;padding:6px 8px;border:1px solid #cfdde6;border-radius:10px;background:#fff;color:#2b3640}
+.row input[type=color]{margin:0}
+.mini{font-size:14px;padding:8px 10px;background:none;color:#5b7180;border-radius:10px;text-align:center}
+.mini.strong{background:var(--accent,#9ccbe8);color:var(--on-accent,#222)}
+.inner{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:#f7fafc}
+#shareBox:has(#share[hidden]){display:none}
+#keep{margin:10px 6px 0;font-size:13px}
+
+/* ===== 휴지통, 사진 모아보기, 크게 보기, 안내창 ===== */
+#gallery,#trash{display:flex;flex-direction:column;gap:12px;min-height:100vh;background:rgba(255,254,250,.94)}
+@media (display-mode:standalone){#gallery,#trash{padding-top:calc(env(safe-area-inset-top) + 28px)}}
+#galMsg,#trashMsg{margin:0 4px;font-size:14px;color:#5b6b78}
+#galGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#galGrid button{position:relative;padding:0;border-radius:6px;overflow:hidden;aspect-ratio:1;background:#e3edf3;color:#2b3640}
+#galGrid img{width:100%;height:100%;object-fit:cover;display:block}
+#galGrid small{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,.85);color:#222;font:600 12px var(--title)}
+#trashList{display:flex;flex-direction:column;gap:8px}
+.tr{background:#fff;border:1px solid #dde8ef;border-radius:14px;padding:12px}
+.tr p{margin:4px 0 10px;overflow-wrap:anywhere}
+.tr small{color:#6b7a86}
+.tr div{display:flex;gap:8px}
+.tr button{flex:1;padding:9px}
+#media img{cursor:pointer}
+#viewer{position:fixed;inset:0;z-index:10;background:#0b0f12}
+#vStage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#vStage img,#vStage video{max-width:100%;max-height:100%;object-fit:contain}
+#viewer>button{position:absolute;background:rgba(40,50,58,.72);color:#fff;border-radius:22px;min-width:44px;min-height:44px;padding:0 14px;font-size:20px}
+#vClose{top:calc(env(safe-area-inset-top) + 30px);right:14px}
+#vPrev{left:10px;top:50%}
+#vNext{right:10px;top:50%}
+#viewer>#vDay{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 70px);font-size:15px;white-space:nowrap}
+.cover{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(30,45,56,.45)}
+#waitMsg{white-space:pre-line}
+.cover form,#waitMsg{width:100%;max-width:340px;margin:0;background:#fffefa;border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:10px;text-align:center}
+#askMsg{margin:0;line-height:1.5}
+.row small{display:block;font-size:12px;color:#6b7a86;margin-top:2px}

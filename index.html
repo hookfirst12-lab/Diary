@@ -63,40 +63,86 @@
   <div id="results"></div>
 </section>
 
+<section id="gallery" hidden>
+  <header><button id="closeGallery">닫기</button><h2 id="galTitle"></h2><span></span></header>
+  <header><button id="galPrev">‹ 이전 달</button><h2></h2><button id="galNext">다음 달 ›</button></header>
+  <p id="galMsg"></p>
+  <div id="galGrid"></div>
+</section>
+
+<section id="trash" hidden>
+  <header><button id="closeTrash">닫기</button><h2>휴지통</h2><span></span></header>
+  <p id="trashMsg"></p>
+  <div id="trashList"></div>
+  <button id="emptyTrash" class="sub">휴지통 비우기</button>
+</section>
+
 <section id="settings" hidden>
   <header><button id="closeSet">닫기</button><h2>설정</h2><span></span></header>
-  <label class="btn">달력 배경 사진 선택<input id="bgFile" type="file" accept="image/*" hidden></label>
-  <button id="bgClear" class="sub">기본 배경으로</button>
-  <label class="btn sub">달력 글자색 고르기 <input id="ink" type="color" value="#222222"></label>
-  <button id="inkClear" class="sub">기본 글자색으로</button>
-  <label class="btn sub">버튼·날짜 강조색 고르기 <input id="accent" type="color" value="#9ccbe8"></label>
-  <button id="accentClear" class="sub">기본 강조색으로</button>
-  <label class="btn sub">글꼴 <select id="font"><option value="">기본 (고딕)</option><option value="serif">명조</option></select></label>
-  <label class="btn sub">글자 크기 <select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></label>
-  <button id="openDday">💗 기념일 설정</button>
-  <div id="ddayBox" hidden>
-    <input id="ddName" type="text" maxlength="12" placeholder="이름 (예: 우리 사귄 날)">
-    <input id="ddDate" type="date" aria-label="날짜">
-    <select id="ddType"><option value="count">며칠째 (시작일이 1일)</option><option value="dday">디데이 (남은 날)</option></select>
-    <button id="ddAdd">기념일 추가</button>
-    <p>위의 2개가 달력에 표시돼요.</p>
-    <div id="ddList"></div>
+
+  <h3>꾸미기</h3>
+  <div class="group">
+    <div class="row"><span>배경 사진</span><button id="bgClear" class="mini">기본값</button><label class="mini strong">사진 선택<input id="bgFile" type="file" accept="image/*" hidden></label></div>
+    <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
+    <div class="row"><label for="accent">버튼·날짜 색</label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
+    <div class="row"><label for="font">글꼴</label><select id="font"><option value="">고딕</option><option value="serif">명조</option></select></div>
+    <div class="row"><label for="size">글자 크기</label><select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></div>
   </div>
-  <button id="openStats">📊 월별 기분 통계</button>
-  <label class="switch btn sub"><span>비밀번호 사용<small id="pwHint"></small></span><input id="togglePw" type="checkbox"><i></i></label>
-  <button id="openPw" class="sub">비밀번호 변경</button>
-  <div id="pwBox" hidden>
-    <input id="pwOld" type="password" placeholder="지금 비밀번호">
-    <input id="pwNew" type="password" placeholder="새 비밀번호 (1자 이상)">
-    <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력">
-    <button id="changePw">변경하기</button>
+
+  <h3>기록</h3>
+  <div class="group">
+    <button id="openDday" class="row go">기념일</button>
+    <div id="ddayBox" class="inner" hidden>
+      <input id="ddName" type="text" maxlength="12" placeholder="이름 (예: 우리 사귄 날)">
+      <input id="ddDate" type="date" aria-label="날짜">
+      <select id="ddType" aria-label="종류"><option value="count">며칠째 (시작일이 1일)</option><option value="dday">디데이 (남은 날)</option></select>
+      <button id="ddAdd">기념일 추가</button>
+      <p>위의 2개가 달력에 표시돼요.</p>
+      <div id="ddList"></div>
+    </div>
+    <button id="openStats" class="row go">월별 기분 통계</button>
+    <button id="openGallery" class="row go">사진 모아보기</button>
+    <button id="openTrash" class="row go">휴지통</button>
+  </div>
+
+  <h3>잠금</h3>
+  <div class="group">
+    <label class="row switch"><span>비밀번호 사용<small id="pwHint"></small></span><input id="togglePw" type="checkbox"><i></i></label>
+    <button id="openPw" class="row go">비밀번호 변경</button>
+    <div id="pwBox" class="inner" hidden>
+      <input id="pwOld" type="password" placeholder="지금 비밀번호">
+      <input id="pwNew" type="password" placeholder="새 비밀번호 (1자 이상)">
+      <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력">
+      <button id="changePw">변경하기</button>
+    </div>
+    <button id="lockNow" class="row go">지금 잠그기</button>
+  </div>
+
+  <h3>백업</h3>
+  <div class="group">
+    <button id="backup" class="row go">백업 파일 만들기</button>
+    <div class="inner" id="shareBox"><button id="share" hidden></button></div>
+    <label class="row go">백업 파일 불러오기<input class="restore" type="file" hidden></label>
+    <button id="exportText" class="row go"><span>글만 텍스트 파일로 내보내기<small>앱 없이도 읽을 수 있어요</small></span></button>
   </div>
   <p id="keep"></p>
-  <button id="backup">백업 파일 만들기</button>
-  <button id="share" hidden>백업 파일 저장하기</button>
-  <label class="btn sub">백업 파일 불러오기<input class="restore" type="file" hidden></label>
-  <button id="lockNow" class="sub">지금 잠그기</button>
 </section>
+<div id="viewer" hidden>
+  <div id="vStage"></div>
+  <button id="vClose" aria-label="닫기">✕</button>
+  <button id="vPrev" aria-label="이전">‹</button>
+  <button id="vNext" aria-label="다음">›</button>
+  <button id="vDay"></button>
+</div>
+<div id="ask" class="cover" hidden>
+  <form>
+    <p id="askMsg"></p>
+    <input id="askPw" type="password" placeholder="백업할 때의 비밀번호">
+    <button type="submit">확인</button>
+    <button type="button" id="askCancel" class="sub">취소</button>
+  </form>
+</div>
+<div id="wait" class="cover" hidden><p id="waitMsg" role="status"></p></div>
 <script src="app.js"></script>
 </body>
 </html>
