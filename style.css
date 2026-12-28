@@ -85,7 +85,10 @@ textarea{min-height:35vh;resize:vertical;line-height:32px;padding:0 12px;backgro
 #ddayBox p{margin:0;font-size:13px}
 #ddList{display:flex;flex-direction:column;gap:6px}
 .dd{display:flex;gap:6px;align-items:center;background:#fff;color:#222;border-radius:12px;padding:8px}
-.dd span{flex:1;min-width:0}
+.dd .edit{flex:1;min-width:0;padding:6px 4px;background:none;color:inherit;text-align:left;border-radius:8px}
+.dd .edit b{display:block}
+.dd .edit small{color:#5b6b78}
+.dd.on{box-shadow:inset 0 0 0 2px var(--accent,#9ccbe8)}
 
 /* 아이폰이 상태바 아래를 흐리게 만드는 구간만큼 내용을 내림 (홈 화면 앱에서만) */
 @media (display-mode:standalone){
@@ -163,3 +166,25 @@ textarea{min-height:35vh;resize:vertical;line-height:32px;padding:0 12px;backgro
 #media .play{width:100%;margin:0;padding:34px 16px;background:#dfeaf1;color:#2b3640}
 #verList{margin:0;padding-left:30px;font-size:14px;line-height:1.7}
 #verList li::marker{font-weight:600;color:#4a6c84}
+
+/* ===== 연·월 바로 이동 ===== */
+header h2 button{font:inherit;color:inherit;background:none;padding:8px 4px;margin:-8px auto;white-space:nowrap}
+.card header h2 button{width:auto;height:auto;display:inline-block;font-size:inherit;border-radius:10px;color:var(--ink,#222)}
+header h2 button::after{content:"";display:inline-block;width:7px;height:7px;margin:0 2px 4px 8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);opacity:.6}
+.sheet{width:100%;max-width:340px;background:#fffefa;color:#2b3640;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.jy,.jb{display:flex;gap:8px;align-items:center}
+.jy button{width:46px;height:46px;padding:0;font-size:22px;border-radius:50%}
+.jy select{flex:1;margin:0;height:46px;border:1px solid #cfdde6;border-radius:12px;background:#fff;color:#222;font:600 19px var(--title);text-align:center;text-align-last:center}
+.jb button{flex:1}
+#jMonths{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#jMonths button{position:relative;padding:14px 0 18px;background:#eef3f6;color:#2b3640}
+#jMonths button.on{background:var(--accent,#9ccbe8);color:var(--on-accent,#222)}
+#jMonths button.wrote::after{content:"";position:absolute;left:calc(50% - 3px);bottom:8px;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55}
+/* ===== 배경 고르기 ===== */
+.bgrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px 14px}
+.bgrow>span{flex:1}
+#bgList{width:100%;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#bgList button{padding:0;background:none;color:#4a5a66;font-size:12px;border-radius:0}
+#bgList i{display:block;aspect-ratio:3/5;margin-bottom:4px;border-radius:10px;border:1px solid #d5e1e9;background:center/cover}
+#bgList .on{color:#222;font-weight:600}
+#bgList .on i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent,#9ccbe8);border-color:transparent}

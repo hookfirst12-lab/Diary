@@ -32,7 +32,7 @@
   <div class="card">
   <header>
     <button id="prev" aria-label="이전 달">‹</button>
-    <h2 id="month"></h2>
+    <h2><button id="month" aria-label="연도와 달 고르기"></button></h2>
     <button id="next" aria-label="다음 달">›</button>
     <button id="openSearch" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
     <button id="openSet" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg></button>
@@ -54,7 +54,7 @@
 </section>
 
 <section id="stats" hidden>
-  <header><button id="closeStats">닫기</button><h2 id="statTitle"></h2><span></span></header>
+  <header><button id="closeStats">닫기</button><h2><button id="statTitle"></button></h2><span></span></header>
   <header><button id="statPrev">‹ 이전 달</button><h2></h2><button id="statNext">다음 달 ›</button></header>
   <div id="bars"></div>
 </section>
@@ -66,7 +66,7 @@
 </section>
 
 <section id="gallery" hidden>
-  <header><button id="closeGallery">닫기</button><h2 id="galTitle"></h2><span></span></header>
+  <header><button id="closeGallery">닫기</button><h2><button id="galTitle"></button></h2><span></span></header>
   <header><button id="galPrev">‹ 이전 달</button><h2></h2><button id="galNext">다음 달 ›</button></header>
   <p id="galMsg"></p>
   <div id="galGrid"></div>
@@ -84,7 +84,7 @@
 
   <h3>꾸미기</h3>
   <div class="group">
-    <div class="row"><span>배경 사진</span><button id="bgClear" class="mini">기본값</button><label class="mini strong">사진 선택<input id="bgFile" type="file" accept="image/*" hidden></label></div>
+    <div class="bgrow"><span>배경</span><label class="mini strong">내 사진 고르기<input id="bgFile" type="file" accept="image/*" hidden></label><div id="bgList"></div></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
     <div class="row"><label for="accent">버튼·날짜 색</label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
     <div class="row"><label for="font">글꼴</label><select id="font"><option value="">고딕</option><option value="serif">명조</option></select></div>
@@ -99,10 +99,12 @@
       <input id="ddDate" type="date" aria-label="날짜">
       <select id="ddType" aria-label="종류"><option value="count">며칠째 (시작일이 1일)</option><option value="dday">디데이 (남은 날)</option></select>
       <button id="ddAdd">기념일 추가</button>
-      <p>위의 2개가 달력에 표시돼요.</p>
+      <button id="ddCancel" class="sub" hidden>수정 취소</button>
+      <p>눌러서 수정할 수 있어요. 위의 2개가 달력에 표시돼요.</p>
       <div id="ddList"></div>
     </div>
     <button id="openStats" class="row go">월별 기분 통계</button>
+    <label class="row switch"><span>사진을 원본으로 저장<small id="origHint"></small></span><input id="orig" type="checkbox"><i></i></label>
     <button id="openGallery" class="row go">사진 모아보기</button>
     <button id="openTrash" class="row go">휴지통</button>
   </div>
@@ -142,6 +144,13 @@
   <button id="vPrev" aria-label="이전">‹</button>
   <button id="vNext" aria-label="다음">›</button>
   <button id="vDay"></button>
+</div>
+<div id="jump" class="cover" hidden>
+  <div class="sheet" role="dialog" aria-label="연도와 달 고르기">
+    <div class="jy"><button id="jPrev" aria-label="이전 해">‹</button><select id="jYear" aria-label="연도"></select><button id="jNext" aria-label="다음 해">›</button></div>
+    <div id="jMonths"></div>
+    <div class="jb"><button id="jToday">이번 달로</button><button id="jClose" class="sub">닫기</button></div>
+  </div>
 </div>
 <div id="ask" class="cover" hidden>
   <form>

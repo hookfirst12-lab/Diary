@@ -82,8 +82,9 @@ async function init() {
   $('lockMsg').textContent = meta ? '비밀번호를 입력하세요' : '새 비밀번호를 정하세요 (1자 이상). 잊으면 복구할 수 없어요.';
   $('pw2').hidden = $('noPw').hidden = !!meta;
   const photo = meta && await get('kv', 'lockbg');
-  if (photo) paintBg(photo);
-  $('lock').classList.toggle('photo', !!photo);
+  const preset = meta && await get('kv', 'preset');
+  paintBg(photo, preset);
+  $('lock').classList.toggle('photo', !!photo || preset === 'forest' || preset === 'sunset');
   show('lock');
 }
 async function enter() {
@@ -93,6 +94,7 @@ async function enter() {
   await applyInk();
   await applyAccent();
   await applyFont();
+  await applyOrig();
   await loadDdays();
   await dropStray();
   await purgeTrash();
@@ -260,6 +262,42 @@ const move = n => run(async () => { view = new Date(view.getFullYear(), view.get
 $('prev').onclick = move(-1);
 $('next').onclick = move(1);
 
+// ---------- 연·월 바로 이동 (달력, 기분 통계, 사진 모아보기에서 함께 씀) ----------
+let jDate, jGo, jHas = new Set();
+function drawJump() {
+  const y = jDate.getFullYear(), now = new Date().getFullYear();
+  const from = Math.min(now - 100, y), to = Math.max(now + 20, y);
+  $('jYear').textContent = '';
+  for (let n = to; n >= from; n--) $('jYear').append(new Option(n + '년', n, false, n === y));
+  $('jMonths').textContent = '';
+  for (let m = 0; m < 12; m++) {
+    const b = document.createElement('button');
+    b.textContent = m + 1 + '월';
+    if (m === jDate.getMonth()) b.classList.add('on');
+    if (jHas.has(`${y}-${pad(m + 1)}`)) b.classList.add('wrote'); // 일기가 있는 달에 점
+    b.onclick = () => goJump(new Date(y, m, 1));
+    $('jMonths').append(b);
+  }
+}
+const goJump = d => { $('jump').hidden = true; jGo(d); };
+const openJump = (date, go) => run(async () => {
+  jDate = new Date(date().getFullYear(), date().getMonth(), 1);
+  jGo = go;
+  jHas = new Set((await keys('entries')).map(d => d.slice(0, 7)));
+  drawJump();
+  $('jump').hidden = false;
+});
+const jumpYear = y => { jDate = new Date(y, jDate.getMonth(), 1); drawJump(); };
+$('jPrev').onclick = () => jumpYear(jDate.getFullYear() - 1);
+$('jNext').onclick = () => jumpYear(jDate.getFullYear() + 1);
+$('jYear').onchange = () => jumpYear(Number($('jYear').value));
+$('jToday').onclick = () => { const t = new Date(); goJump(new Date(t.getFullYear(), t.getMonth(), 1)); };
+$('jClose').onclick = () => $('jump').hidden = true;
+$('jump').onclick = e => { if (e.target === $('jump')) $('jump').hidden = true; };
+$('month').onclick = openJump(() => view, run(async d => { view = d; await drawCalendar(); }));
+$('statTitle').onclick = openJump(() => statMonth, run(async d => { statMonth = d; await drawStats(); }));
+$('galTitle').onclick = openJump(() => galMonth, d => { galMonth = d; loadGallery(); });
+
 // ---------- 일기 ----------
 function drawMedia() {
   urls.forEach(URL.revokeObjectURL);
@@ -343,15 +381,25 @@ function drawMoods() {
   }
 }
 
-// ---------- 사진 압축: 긴 쪽을 2048px로 줄임 ----------
-async function shrink(file) {
+// ---------- 사진 저장 화질 ----------
+async function applyOrig() {
+  const on = !!await get('kv', 'orig');
+  $('orig').checked = on;
+  $('origHint').textContent = on ? '켜짐: 화질은 그대로, 용량을 많이 써요' : '꺼짐: 화질을 조금 낮춰 용량을 아껴요';
+}
+$('orig').onchange = async () => {
+  await run(() => { const on = $('orig').checked; return write(s => on ? s('kv').put('1', 'orig') : s('kv').delete('orig')); })();
+  await applyOrig();
+};
+// 긴 쪽을 max 픽셀로 줄이고 JPEG로 압축
+async function shrink(file, max = 1600, quality = 0.8) {
   if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * scale);
     c.height = Math.round(img.naturalHeight * scale);
@@ -359,7 +407,7 @@ async function shrink(file) {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, 0, 0, c.width, c.height);
-    const small = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+    const small = await new Promise(ok => c.toBlob(ok, 'image/jpeg', quality));
     return small && small.size < file.size ? small : file;
   } catch { return file; }
   finally { URL.revokeObjectURL(url); }
@@ -370,7 +418,7 @@ $('files').onchange = run(async e => {
   $('status').textContent = '처리 중…';
   for (const f of picked) {
     if (f.type.startsWith('video') && f.size > 100 * 1024 * 1024) { alert(f.name + ': 영상은 100MB 이하만 첨부할 수 있어요'); continue; }
-    const blob = await shrink(f);
+    const blob = await get('kv', 'orig') ? f : await shrink(f);
     const thumb = blob.type.startsWith('image') ? await makeThumb(blob) : '';
     media.push({ id: crypto.randomUUID(), type: blob.type, blob, fresh: true, ...(thumb && { thumb }) });
     changed();
@@ -433,17 +481,38 @@ $('del').onclick = run(async () => {
 });
 
 // ---------- 설정 ----------
-function paintBg(buf) {
+// 기본 배경. 고른 이름은 kv의 preset에 저장. 내 사진을 쓰면 preset이 비어 있음
+const PRESETS = [['blue', '하늘', 'watercolor.jpg'], ['pink', '벚꽃', 'bg-pink.jpg'], ['forest', '숲', 'bg-forest.jpg'], ['sunset', '노을', 'bg-sunset.jpg']];
+const presetFile = name => (PRESETS.find(p => p[0] === name) || PRESETS[0])[2];
+function paintBg(buf, preset) {
   if (bgUrl) URL.revokeObjectURL(bgUrl);
   bgUrl = buf ? URL.createObjectURL(new Blob([buf])) : null;
-  $('bg').style.backgroundImage = bgUrl ? `url(${bgUrl})` : '';
+  $('bg').style.backgroundImage = `url(${bgUrl || presetFile(preset)})`;
 }
+let myUrl;
 async function applyBg() {
-  const bg = await get('kv', 'bg');
+  const bg = await get('kv', 'bg'), preset = await get('kv', 'preset');
   const buf = bg ? await openData(bg) : null;
-  paintBg(buf);
+  paintBg(preset ? null : buf, preset);
   // 잠금 화면은 비밀번호를 넣기 전이라 암호를 풀 수 없어서, 배경 사진만 암호화하지 않은 복사본을 따로 둠
-  if (buf && !await get('kv', 'lockbg')) await write(s => s('kv').put(buf, 'lockbg'));
+  if (buf && !preset && !await get('kv', 'lockbg')) await write(s => s('kv').put(buf, 'lockbg'));
+  // 설정 화면의 배경 목록
+  if (myUrl) URL.revokeObjectURL(myUrl);
+  myUrl = buf ? URL.createObjectURL(new Blob([buf])) : null;
+  const now = preset || (buf ? '' : 'blue');
+  $('bgList').textContent = '';
+  for (const [name, label, url] of [...PRESETS, ...(buf ? [['', '내 사진', myUrl]] : [])]) {
+    const b = document.createElement('button'), pic = document.createElement('i');
+    pic.style.backgroundImage = `url(${url})`;
+    b.append(pic, label);
+    b.setAttribute('aria-pressed', name === now);
+    if (name === now) b.className = 'on';
+    b.onclick = run(async () => {
+      await write(s => { if (name) { s('kv').put(name, 'preset'); s('kv').delete('lockbg'); } else s('kv').delete('preset'); });
+      await applyBg();
+    });
+    $('bgList').append(b);
+  }
 }
 $('remind').onclick = () => $('openSet').click();
 
@@ -603,7 +672,9 @@ const special = d => ddays.filter(x => x.type === 'count').flatMap(x => {
   if (years > 0 && d.slice(5) === x.date.slice(5)) return [`${x.name} ${years}주년`];
   return n > 0 && n % 100 === 0 ? [`${x.name} ${n}일`] : [];
 });
+let ddEdit = null; // 수정 중인 기념일
 function drawDdays() {
+  if (!ddays.includes(ddEdit)) ddEdit = null;
   $('ddays').textContent = '';
   for (const x of ddays.slice(0, 2)) {
     const box = document.createElement('div'), b = document.createElement('b');
@@ -613,9 +684,15 @@ function drawDdays() {
   }
   $('ddList').textContent = '';
   ddays.forEach((x, i) => {
-    const row = document.createElement('div'), label = document.createElement('span');
-    row.className = 'dd';
-    label.textContent = `${x.name} · ${x.date} · ${ddayText(x)}`;
+    const row = document.createElement('div'), label = document.createElement('button');
+    const name = document.createElement('b'), info = document.createElement('small');
+    row.className = x === ddEdit ? 'dd on' : 'dd';
+    label.className = 'edit';
+    label.setAttribute('aria-label', `${x.name} 수정`);
+    name.textContent = x.name;
+    info.textContent = `${x.date} · ${ddayText(x)}`;
+    label.append(name, info);
+    label.onclick = () => editDday(x);
     const up = document.createElement('button'), del = document.createElement('button');
     up.textContent = '↑';
     up.setAttribute('aria-label', '위로');
@@ -623,15 +700,27 @@ function drawDdays() {
     up.onclick = run(() => { const list = [...ddays]; [list[i - 1], list[i]] = [list[i], list[i - 1]]; return saveDdays(list); });
     del.textContent = '삭제';
     del.className = 'sub';
-    del.onclick = run(() => confirm(`'${x.name}'을(를) 삭제할까요?`) && saveDdays(ddays.filter((_, k) => k !== i)));
+    del.onclick = run(() => confirm(`'${x.name}'을(를) 삭제할까요?`) && saveDdays(ddays.filter((_, k) => k !== i)).then(() => { if (!ddEdit && !$('ddCancel').hidden) editDday(); }));
     row.append(label, up, del);
     $('ddList').append(row);
   });
 }
+// x가 있으면 그 기념일 수정, 없으면 새로 추가하는 상태로
+function editDday(x) {
+  ddEdit = x || null;
+  $('ddName').value = x ? x.name : '';
+  $('ddDate').value = x ? x.date : '';
+  $('ddType').value = x ? x.type : 'count';
+  $('ddAdd').textContent = x ? '수정 저장' : '기념일 추가';
+  $('ddCancel').hidden = !x;
+  drawDdays();
+  if (x) $('ddName').scrollIntoView({ block: 'center' });
+}
+$('ddCancel').onclick = () => editDday();
 async function loadDdays() {
   const rec = await get('kv', 'dday');
   ddays = rec ? JSON.parse(dec.decode(await openData(rec))) : [];
-  drawDdays();
+  editDday();
 }
 async function saveDdays(list) {
   const locked = await lockData(enc.encode(JSON.stringify(list)));
@@ -644,8 +733,9 @@ $('openDday').onclick = () => $('ddayBox').hidden = !$('ddayBox').hidden;
 $('ddAdd').onclick = run(async () => {
   const name = $('ddName').value.trim(), date = $('ddDate').value;
   if (!name || !date) return alert('이름과 날짜를 모두 넣어주세요');
-  await saveDdays([...ddays, { name, date, type: $('ddType').value }]);
-  $('ddName').value = $('ddDate').value = '';
+  const item = { name, date, type: $('ddType').value };
+  await saveDdays(ddEdit ? ddays.map(x => x === ddEdit ? item : x) : [...ddays, item]);
+  editDday();
 });
 
 // ---------- 검색 ----------
@@ -676,13 +766,12 @@ $('closeSet').onclick = () => show('cal');
 $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
   if (!f) return;
-  const locked = await lockData(await (await shrink(f)).arrayBuffer());
-  await write(s => { s('kv').put(locked, 'bg'); s('kv').delete('lockbg'); });
+  const locked = await lockData(await (await shrink(f, 2048, 0.85)).arrayBuffer());
+  await write(s => { s('kv').put(locked, 'bg'); s('kv').delete('lockbg'); s('kv').delete('preset'); });
   e.target.value = '';
   await applyBg();
   show('cal');
 });
-$('bgClear').onclick = run(async () => { await write(s => { s('kv').delete('bg'); s('kv').delete('lockbg'); }); await applyBg(); show('cal'); });
 $('lockNow').onclick = () => location.reload();
 
 // ---------- 백업: 암호화된 상태 그대로 파일 하나로 묶기 ----------
@@ -724,7 +813,7 @@ $('backup').onclick = run(async () => {
       const v = await get('kv', k);
       if (v) head[k] = await add(v);
     }
-    for (const k of ['ink', 'accent', 'font', 'size']) head[k] = await get('kv', k);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig']) head[k] = await get('kv', k);
     const json = enc.encode(JSON.stringify(head));
     await out.add(json);
     await out.add(new Uint32Array([json.length]));
@@ -817,7 +906,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
       await write(s => s('media').put(v, newMeta.ns + o.k));
     }
     for (const k of SECRETS) if (head[k]) { const v = await take(head[k]); await test(v); rows.push(['kv', k, v]); }
-    for (const k of ['ink', 'accent', 'font', 'size']) if (head[k]) rows.push(['kv', k, head[k]]);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig']) if (head[k]) rows.push(['kv', k, head[k]]);
     // 3) 바꿔치기: 전부 성공하거나 지금 일기 그대로
     await write(s => {
       s('kv').clear();
@@ -1033,6 +1122,8 @@ const VERSIONS = [
   '설정 화면 정리',
   '휴지통, 안전한 불러오기, 텍스트 내보내기, 사진 모아보기',
   '글 되돌리기, 버전 표시, 달력에 사진, 영상 빨리 열기',
+  '연도와 달 바로 이동, 기본 배경 4가지',
+  '사진 용량 줄이기와 원본 저장 스위치, 기념일 수정',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
