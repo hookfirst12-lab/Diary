@@ -1306,6 +1306,7 @@ const VERSIONS = [
   '화면이 확대되지 않게 고침 (사진 크게 보기에서만 확대)',
   '해시태그와 태그 검색',
   '달력을 옆으로 밀어서 달 넘기기',
+  '화면 제목을 가운데로 맞춤',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
