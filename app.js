@@ -384,49 +384,61 @@ $('closeStats').onclick = () => show('settings');
 // ---------- 비밀번호 켜기·끄기·변경: 모든 데이터를 새 열쇠로 다시 암호화 ----------
 let pwMode;
 function drawPwMenu() {
-  $('togglePw').textContent = meta.open ? '🔓 비밀번호 사용: 꺼짐 (눌러서 켜기)' : '🔒 비밀번호 사용: 켜짐 (눌러서 끄기)';
+  $('togglePw').checked = !meta.open;
+  $('pwHint').textContent = meta.open ? '꺼짐: 누구나 앱과 백업 파일을 열 수 있어요' : '켜짐';
   $('openPw').hidden = $('lockNow').hidden = !!meta.open;
   $('pwBox').hidden = true;
   pwMode = null;
 }
 function openPwBox(mode) {
-  const same = pwMode === mode;
-  pwMode = same ? null : mode;
-  $('pwBox').hidden = same;
+  pwMode = mode;
+  $('pwBox').hidden = false;
   $('pwOld').hidden = mode === 'on';
-  $('pwNew').hidden = $('pwNew2').hidden = mode === 'off';
   $('pwOld').value = $('pwNew').value = $('pwNew2').value = '';
-  $('changePw').textContent = { on: '비밀번호 켜기', off: '비밀번호 끄기', change: '변경하기' }[mode];
+  $('changePw').textContent = mode === 'on' ? '이 비밀번호로 켜기' : '변경하기';
 }
-$('togglePw').onclick = () => openPwBox(meta.open ? 'on' : 'off');
-$('openPw').onclick = () => openPwBox('change');
+async function rekey(next, off) {
+  await saving;
+  const { k: newKey, m: newMeta } = await newMetaFor(next, off);
+  const rows = [];
+  for (const s of ['entries', 'media'])
+    for (const k of await keys(s)) rows.push([s, k, await lockData(await openData(await get(s, k)), newKey)]);
+  for (const k of ['bg', 'dday']) {
+    const v = await get('kv', k);
+    if (v) rows.push(['kv', k, await lockData(await openData(v), newKey)]);
+  }
+  // 전부 한 번에 바꿈: 중간에 실패하면 예전 상태 그대로
+  await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); });
+  key = newKey;
+  meta = newMeta;
+}
+$('togglePw').onchange = async () => {
+  if (busy) { $('togglePw').checked = !$('togglePw').checked; return; }
+  if ($('togglePw').checked) { // 켜기: 새 비밀번호를 정해야 켜짐
+    openPwBox('on');
+    $('pwHint').textContent = '새 비밀번호를 정하면 켜져요';
+    return;
+  }
+  if (meta.open) return drawPwMenu(); // 켜려다 취소
+  $('pwHint').textContent = '끄는 중… 앱을 닫지 마세요';
+  await run(() => rekey('', true))();
+  drawPwMenu(); // 실패하면 스위치도 원래대로
+};
+$('openPw').onclick = () => pwMode === 'change' ? drawPwMenu() : openPwBox('change');
 $('changePw').onclick = run(async () => {
-  const mode = pwMode, next = $('pwNew').value, off = mode === 'off', label = $('changePw').textContent;
-  if (!off && (!next || next !== $('pwNew2').value)) return alert('새 비밀번호는 1자 이상, 두 칸이 같아야 해요');
-  if (mode !== 'on') {
+  const next = $('pwNew').value, label = $('changePw').textContent;
+  if (!next || next !== $('pwNew2').value) return alert('새 비밀번호는 1자 이상, 두 칸이 같아야 해요');
+  if (pwMode === 'change') {
     try { await openData(meta.check, await makeKey($('pwOld').value, meta.salt)); }
     catch { return alert('지금 비밀번호가 달라요'); }
   }
-  if (off && !confirm('비밀번호를 끄면 이 폰을 만지는 사람이나 앞으로 만든 백업 파일을 가진 사람은 누구나 일기를 볼 수 있어요. 끌까요?')) return;
   $('changePw').textContent = '변경 중… 앱을 닫지 마세요';
   try {
-    await saving;
-    const { k: newKey, m: newMeta } = await newMetaFor(next, off);
-    const rows = [];
-    for (const s of ['entries', 'media'])
-      for (const k of await keys(s)) rows.push([s, k, await lockData(await openData(await get(s, k)), newKey)]);
-    for (const k of ['bg', 'dday']) {
-      const v = await get('kv', k);
-      if (v) rows.push(['kv', k, await lockData(await openData(v), newKey)]);
-    }
-    // 전부 한 번에 바꿈: 중간에 실패하면 예전 상태 그대로
-    await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); });
-    key = newKey;
-    meta = newMeta;
+    await rekey(next, false);
     $('pwOld').value = $('pwNew').value = $('pwNew2').value = '';
     drawPwMenu();
-    alert(off ? '비밀번호를 껐어요. 이제 바로 열려요.' : '새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.');
-  } finally { if (pwMode) $('changePw').textContent = label; }
+    alert('새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.');
+  } finally { $('changePw').textContent = label; }
 });
 
 // ---------- 기념일 ----------
@@ -512,7 +524,7 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
-$('openSet').onclick = () => { $('share').hidden = true; show('settings'); };
+$('openSet').onclick = () => { drawPwMenu(); $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 $('bgFile').onchange = run(async e => {
   const f = e.target.files[0];
