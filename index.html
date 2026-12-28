@@ -26,6 +26,7 @@
 <section id="cal" hidden>
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
+  <div id="ddays"></div>
   <div class="card">
   <header>
     <button id="prev" aria-label="이전 달">‹</button>
@@ -71,6 +72,15 @@
   <button id="accentClear" class="sub">기본 강조색으로</button>
   <label class="btn sub">글꼴 <select id="font"><option value="">기본 (고딕)</option><option value="serif">명조</option></select></label>
   <label class="btn sub">글자 크기 <select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></label>
+  <button id="openDday">💗 기념일 설정</button>
+  <div id="ddayBox" hidden>
+    <input id="ddName" type="text" maxlength="12" placeholder="이름 (예: 우리 사귄 날)">
+    <input id="ddDate" type="date" aria-label="날짜">
+    <select id="ddType"><option value="count">며칠째 (시작일이 1일)</option><option value="dday">디데이 (남은 날)</option></select>
+    <button id="ddAdd">기념일 추가</button>
+    <p>위의 2개가 달력에 표시돼요.</p>
+    <div id="ddList"></div>
+  </div>
   <button id="openStats">📊 월별 기분 통계</button>
   <button id="openPw" class="sub">비밀번호 변경</button>
   <div id="pwBox" hidden>

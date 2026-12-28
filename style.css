@@ -70,3 +70,15 @@ select{font:inherit;margin-left:8px}
 .bar progress{flex:1;height:14px;accent-color:var(--accent,#5b6cff)}
 .bar span{font-size:16px;min-width:40px;text-align:right}
 #pwBox{display:flex;flex-direction:column;gap:8px}
+/* 기념일 */
+#ddays{display:flex;gap:8px;flex:none}
+#ddays:empty{display:none}
+#ddays div{flex:1;min-width:0;background:rgba(255,255,255,.75);color:#222;border-radius:14px;padding:8px;text-align:center;font-size:14px}
+#ddays b{display:block;font-size:20px}
+#days button.heart::before{content:"❤️";font-size:11px}
+#ddayBox{display:flex;flex-direction:column;gap:8px}
+#ddayBox p{margin:0;font-size:13px}
+#ddName,#ddDate,#ddType{font:inherit;width:100%;min-height:46px;padding:10px;margin:0;border:1px solid #ccc;border-radius:12px;background:#fff;color:#222}
+#ddList{display:flex;flex-direction:column;gap:6px}
+.dd{display:flex;gap:6px;align-items:center;background:#fff;color:#222;border-radius:12px;padding:8px}
+.dd span{flex:1;min-width:0}

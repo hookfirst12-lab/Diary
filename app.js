@@ -3,6 +3,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let db, key, meta, view = new Date(), day, media = [], dirty = false, urls = [], bgUrl, backupFile, busy = false, sel, pvUrl;
 let mood = '', version = 0, timer, saving = Promise.resolve(), all = [];
 const MOODS = ['😊', '🥰', '😐', '😢', '😡'];
+let ddays = [];
 
 // ---------- 저장소(IndexedDB): 아이폰 안의 작은 데이터베이스 ----------
 const openDB = () => new Promise((ok, no) => {
@@ -78,6 +79,7 @@ $('unlock').onclick = run(async () => {
   await applyInk();
   await applyAccent();
   await applyFont();
+  await loadDdays();
   await drawCalendar();
   show('cal');
 });
@@ -102,6 +104,7 @@ async function drawCalendar() {
     }
     if (d === ymd(new Date())) b.classList.add('today');
     b.dataset.d = d;
+    if (special(d).length) b.classList.add('heart');
     b.onclick = run(() => select(d));
     box.append(b);
   }
@@ -138,6 +141,7 @@ async function select(d) {
   if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
   $('pvDate').textContent = `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
   if (e.mood) $('pvDate').textContent += ' ' + e.mood;
+  if (special(d).length) $('pvDate').textContent += ' ❤️ ' + special(d).join(', ');
   $('pvText').textContent = e.text.trim() || (e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기');
 }
 $('preview').onclick = run(() => openDay(sel));
@@ -369,6 +373,8 @@ $('changePw').onclick = run(async () => {
       for (const k of await keys(s)) rows.push([s, k, await lockData(await openData(await get(s, k)), newKey)]);
     const bg = await get('kv', 'bg');
     if (bg) rows.push(['kv', 'bg', await lockData(await openData(bg), newKey)]);
+    const dd = await get('kv', 'dday');
+    if (dd) rows.push(['kv', 'dday', await lockData(await openData(dd), newKey)]);
     const newMeta = { salt, check: await lockData(enc.encode('ok'), newKey) };
     // 전부 한 번에 바꿈: 중간에 실패하면 예전 상태 그대로
     await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); });
@@ -378,6 +384,66 @@ $('changePw').onclick = run(async () => {
     $('pwBox').hidden = true;
     alert('비밀번호를 바꿨어요. 새 비밀번호로 백업을 다시 만들어주세요.');
   } finally { $('changePw').textContent = '변경하기'; }
+});
+
+// ---------- 기념일 ----------
+// 날짜를 '몇 번째 날'인지 숫자로 바꿔서 빼기 계산
+const dayNum = d => { const [y, m, n] = d.split('-').map(Number); return Date.UTC(y, m - 1, n) / 86400000; };
+function ddayText(x) {
+  const diff = dayNum(x.date) - dayNum(ymd(new Date()));
+  if (x.type === 'count' && diff <= 0) return `${1 - diff}일째`;
+  return diff > 0 ? `D-${diff}` : diff === 0 ? 'D-DAY' : `D+${-diff}`;
+}
+// 그 날짜가 100일 단위나 주년인지 확인
+const special = d => ddays.filter(x => x.type === 'count').flatMap(x => {
+  const n = dayNum(d) - dayNum(x.date) + 1;
+  const years = d.slice(0, 4) - x.date.slice(0, 4);
+  if (years > 0 && d.slice(5) === x.date.slice(5)) return [`${x.name} ${years}주년`];
+  return n > 0 && n % 100 === 0 ? [`${x.name} ${n}일`] : [];
+});
+function drawDdays() {
+  $('ddays').textContent = '';
+  for (const x of ddays.slice(0, 2)) {
+    const box = document.createElement('div'), b = document.createElement('b');
+    b.textContent = ddayText(x);
+    box.append(x.name, b);
+    $('ddays').append(box);
+  }
+  $('ddList').textContent = '';
+  ddays.forEach((x, i) => {
+    const row = document.createElement('div'), label = document.createElement('span');
+    row.className = 'dd';
+    label.textContent = `${x.name} · ${x.date} · ${ddayText(x)}`;
+    const up = document.createElement('button'), del = document.createElement('button');
+    up.textContent = '↑';
+    up.setAttribute('aria-label', '위로');
+    up.disabled = i === 0;
+    up.onclick = run(() => { const list = [...ddays]; [list[i - 1], list[i]] = [list[i], list[i - 1]]; return saveDdays(list); });
+    del.textContent = '삭제';
+    del.className = 'sub';
+    del.onclick = run(() => confirm(`'${x.name}'을(를) 삭제할까요?`) && saveDdays(ddays.filter((_, k) => k !== i)));
+    row.append(label, up, del);
+    $('ddList').append(row);
+  });
+}
+async function loadDdays() {
+  const rec = await get('kv', 'dday');
+  ddays = rec ? JSON.parse(dec.decode(await openData(rec))) : [];
+  drawDdays();
+}
+async function saveDdays(list) {
+  const locked = await lockData(enc.encode(JSON.stringify(list)));
+  await write(s => s('kv').put(locked, 'dday'));
+  ddays = list;
+  drawDdays();
+  await drawCalendar();
+}
+$('openDday').onclick = () => $('ddayBox').hidden = !$('ddayBox').hidden;
+$('ddAdd').onclick = run(async () => {
+  const name = $('ddName').value.trim(), date = $('ddDate').value;
+  if (!name || !date) return alert('이름과 날짜를 모두 넣어주세요');
+  await saveDdays([...ddays, { name, date, type: $('ddType').value }]);
+  $('ddName').value = $('ddDate').value = '';
 });
 
 // ---------- 검색 ----------
@@ -426,6 +492,8 @@ $('backup').onclick = run(async () => {
     for (const k of await keys(s)) head[s].push({ k, ...add(await get(s, k)) });
   const bg = await get('kv', 'bg');
   if (bg) head.bg = add(bg);
+  const dd = await get('kv', 'dday');
+  if (dd) head.dday = add(dd);
   head.ink = await get('kv', 'ink');
   head.accent = await get('kv', 'accent');
   head.font = await get('kv', 'font');
@@ -464,10 +532,12 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   for (const s of ['entries', 'media'])
     for (const o of head[s]) rows.push([s, o.k, await take(o)]);
   const bg = head.bg && await take(head.bg);
+  const dd = head.dday && await take(head.dday);
   await write(s => {
     ['kv', 'entries', 'media'].forEach(x => s(x).clear());
     s('kv').put(newMeta, 'meta');
     if (bg) s('kv').put(bg, 'bg');
+    if (dd) s('kv').put(dd, 'dday');
     if (head.ink) s('kv').put(head.ink, 'ink');
     if (head.accent) s('kv').put(head.accent, 'accent');
     if (head.font) s('kv').put(head.font, 'font');
@@ -486,7 +556,11 @@ document.addEventListener('visibilitychange', async () => {
     if (key && dirty) save().catch(() => {});
     return;
   }
-  if (!key || !hiddenAt || Date.now() - hiddenAt < 300000) return;
+  if (!key || !hiddenAt) return;
+  if (Date.now() - hiddenAt < 300000) {
+    if (!$('cal').hidden && !busy) { drawDdays(); await drawCalendar(); }
+    return;
+  }
   try { if (dirty) await save(); else await saving; location.reload(); }
   catch { alert('저장하지 못해 잠그지 않았어요. 저장 공간을 확인해주세요.'); }
 });
