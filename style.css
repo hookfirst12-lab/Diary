@@ -82,3 +82,8 @@ select{font:inherit;margin-left:8px}
 #ddList{display:flex;flex-direction:column;gap:6px}
 .dd{display:flex;gap:6px;align-items:center;background:#fff;color:#222;border-radius:12px;padding:8px}
 .dd span{flex:1;min-width:0}
+/* 기분·하트·점은 위치를 띄워서 날짜 숫자가 밀리지 않게 */
+#days button{position:relative}
+#days button::after,#days button::before{position:absolute;left:0;right:0;line-height:1}
+#days button::after{top:calc(50% + .8em)}
+#days button.heart::before{bottom:calc(50% + .8em)}
