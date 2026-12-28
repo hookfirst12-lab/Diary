@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="일기">
+<title>일기</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="lock">
+  <h1>나의 일기</h1>
+  <p id="lockMsg"></p>
+  <input id="pw" type="password" placeholder="비밀번호">
+  <input id="pw2" type="password" placeholder="비밀번호 다시 입력" hidden>
+  <button id="unlock">열기</button>
+  <label class="btn sub">백업 파일 불러오기<input class="restore" type="file" hidden></label>
+</section>
+
+<section id="cal" hidden>
+  <header>
+    <button id="prev" aria-label="이전 달">‹</button>
+    <h2 id="month"></h2>
+    <button id="next" aria-label="다음 달">›</button>
+    <button id="openSet" aria-label="설정">⚙︎</button>
+  </header>
+  <div class="grid week"><b>일</b><b>월</b><b>화</b><b>수</b><b>목</b><b>금</b><b>토</b></div>
+  <div class="grid" id="days"></div>
+</section>
+
+<section id="editor" hidden>
+  <header><button id="back">취소</button><h2 id="dateTitle"></h2><button id="save">저장</button></header>
+  <textarea id="text" placeholder="오늘은 어떤 하루였나요?"></textarea>
+  <label class="btn">사진·영상 추가<input id="files" type="file" accept="image/*,video/*" multiple hidden></label>
+  <div id="media"></div>
+  <button id="del" class="sub">이 날 일기 삭제</button>
+</section>
+
+<section id="settings" hidden>
+  <header><button id="closeSet">닫기</button><h2>설정</h2><span></span></header>
+  <label class="btn">달력 배경 사진 선택<input id="bgFile" type="file" accept="image/*" hidden></label>
+  <button id="bgClear" class="sub">기본 배경으로</button>
+  <button id="backup">백업 파일 만들기</button>
+  <button id="share" hidden>백업 파일 저장하기</button>
+  <label class="btn sub">백업 파일 불러오기<input class="restore" type="file" hidden></label>
+  <button id="lockNow" class="sub">지금 잠그기</button>
+</section>
+<script src="app.js"></script>
+</body>
+</html>
