@@ -117,7 +117,10 @@ async function drawCalendar() {
   for (let i = 0; i < new Date(y, m, 1).getDay(); i++) box.append(document.createElement('span'));
   for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) {
     const b = document.createElement('button'), d = ymd(new Date(y, m, n));
-    b.textContent = n;
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = n;
+    b.append(num);
     if (has.has(d)) {
       const face = (await readEntry(d)).mood;
       if (face) { b.classList.add('mood'); b.dataset.mood = face; }
@@ -129,6 +132,7 @@ async function drawCalendar() {
     b.onclick = run(() => select(d));
     box.append(b);
   }
+  while (box.children.length % 7) box.append(document.createElement('span')); // 마지막 줄 빈칸 채우기
   // 보고 있는 달에 선택한 날이 없으면 오늘(또는 1일)을 선택
   const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
   if (!sel || !sel.startsWith(prefix)) sel = today.startsWith(prefix) ? today : `${prefix}-01`;
@@ -321,7 +325,7 @@ $('inkClear').onclick = run(async () => { await write(s => s('kv').delete('ink')
 
 // ---------- 강조색 ----------
 async function applyAccent() {
-  const c = await get('kv', 'accent') || '#5b6cff';
+  const c = await get('kv', 'accent') || '#9ccbe8';
   const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const root = document.documentElement.style;
   root.setProperty('--accent', c);
