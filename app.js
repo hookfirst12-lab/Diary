@@ -75,6 +75,7 @@ $('unlock').onclick = run(async () => {
   $('pw').value = $('pw2').value = '';
   if (!await get('kv', 'bak')) await write(s => s('kv').put(Date.now(), 'bak'));
   await applyBg();
+  await applyInk();
   await drawCalendar();
   show('cal');
 });
@@ -279,6 +280,18 @@ async function applyBg() {
 }
 $('remind').onclick = () => $('openSet').click();
 
+// ---------- 글자색 ----------
+async function applyInk() {
+  const c = await get('kv', 'ink') || '';
+  $('cal').style.setProperty('--ink', c || '#222222');
+  $('ink').value = c || '#222222';
+  // 밝은 글자색이면 상자를 어둡게 해서 글자가 보이게 함
+  const [r, g, b] = [1, 3, 5].map(i => parseInt((c || '#222222').slice(i, i + 2), 16));
+  $('cal').classList.toggle('light', r * 0.299 + g * 0.587 + b * 0.114 > 150);
+}
+$('ink').onchange = run(async () => { const c = $('ink').value; await write(s => s('kv').put(c, 'ink')); await applyInk(); });
+$('inkClear').onclick = run(async () => { await write(s => s('kv').delete('ink')); await applyInk(); });
+
 // ---------- 검색 ----------
 function drawResults() {
   const q = $('q').value.trim().toLowerCase();
@@ -325,6 +338,7 @@ $('backup').onclick = run(async () => {
     for (const k of await keys(s)) head[s].push({ k, ...add(await get(s, k)) });
   const bg = await get('kv', 'bg');
   if (bg) head.bg = add(bg);
+  head.ink = await get('kv', 'ink');
   const json = enc.encode(JSON.stringify(head));
   backupFile = new File([new Uint32Array([json.length]), json, ...parts],
     `diary-${ymd(new Date())}.diary`, { type: 'application/octet-stream' });
@@ -363,6 +377,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
     ['kv', 'entries', 'media'].forEach(x => s(x).clear());
     s('kv').put(newMeta, 'meta');
     if (bg) s('kv').put(bg, 'bg');
+    if (head.ink) s('kv').put(head.ink, 'ink');
     rows.forEach(([name, k, v]) => s(name).put(v, k));
   });
   alert('불러왔어요. 백업 때의 비밀번호로 열어주세요.');

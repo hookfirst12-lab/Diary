@@ -49,3 +49,8 @@ header h2{white-space:nowrap}
 #search{display:flex;flex-direction:column;gap:12px}
 #results{display:flex;flex-direction:column;gap:8px}
 #results button{text-align:left;background:#fff;color:#222}
+/* 글자색 */
+#cal .card,#cal #preview,#days button{color:var(--ink,#222)}
+#days button.sel{color:#fff}
+#cal.light .card,#cal.light #preview{background:rgba(0,0,0,.5)}
+#ink{vertical-align:middle;margin-left:8px;width:44px;height:28px;border:0;padding:0;background:none}
