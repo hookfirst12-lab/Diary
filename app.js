@@ -255,7 +255,8 @@ async function select(d) {
   $('pvDate').textContent = `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
   if (e.mood) $('pvDate').textContent += ' ' + e.mood;
   if (special(d).length) $('pvDate').textContent += ' ❤️ ' + special(d).join(', ');
-  $('pvText').textContent = e.text.trim() || (e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기');
+  if (e.text.trim()) paintText($('pvText'), e.text.trim());
+  else $('pvText').textContent = e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기';
 }
 $('preview').onclick = run(() => openDay(sel));
 const move = n => run(async () => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); await drawCalendar(); });
@@ -345,6 +346,7 @@ async function openDay(d) {
   resetUndo(e.text);
   drawMedia();
   show('editor');
+  loadTagBar(d).catch(() => {});
 }
 // ---------- 글 되돌리기 (Ctrl+Z처럼) ----------
 let undos = [], lastText = '', groupAt = 0, base = '', kept = false;
@@ -366,6 +368,7 @@ $('undo').onclick = () => {
   $('text').value = lastText = undos.pop();
   groupAt = 0;
   $('undo').disabled = !undos.length;
+  drawTagBar();
   changed();
 };
 
@@ -738,22 +741,108 @@ $('ddAdd').onclick = run(async () => {
   editDday();
 });
 
-// ---------- 검색 ----------
-function drawResults() {
-  const q = $('q').value.trim().toLowerCase();
-  const found = q ? all.filter(e => e.text.toLowerCase().includes(q)) : [];
-  $('results').textContent = q && !found.length ? '찾는 일기가 없어요' : '';
-  for (const e of found) {
+// ---------- 해시태그: 본문에 #여행 처럼 쓰면 태그가 됨 ----------
+const TAG = /#[\p{L}\p{N}_]+/gu;
+const norm = t => t.normalize('NFC').toLowerCase();
+const isTag = t => /[^#\d_]/.test(t); // '#1'처럼 숫자만 있는 것은 태그가 아님
+const tagsOf = text => [...new Set((text.normalize('NFC').match(TAG) || []).filter(isTag))];
+// 많이 쓴 순서로 [태그, 일기 수]
+function countTags(entries) {
+  const n = new Map();
+  for (const e of entries)
+    for (const key of new Set(tagsOf(e.text).map(norm))) n.set(key, (n.get(key) || 0) + 1);
+  return [...n].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'ko'));
+}
+async function readAll() {
+  const list = [];
+  for (const d of (await keys('entries')).reverse()) list.push({ d, ...await readEntry(d) });
+  return list;
+}
+// 글을 넣으면서 태그는 색을, 찾는 말은 형광펜을 칠함
+function paintText(el, text, words = []) {
+  el.textContent = '';
+  const esc = words.filter(w => !w.startsWith('#')).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const parts = text.normalize('NFC').split(new RegExp(`(#[\\p{L}\\p{N}_]+${esc.length ? '|' + esc.join('|') : ''})`, 'giu'));
+  for (const [i, p] of parts.entries()) {
+    if (i % 2 === 0) { el.append(p); continue; }
+    const tag = p[0] === '#' && isTag(p), x = document.createElement(tag ? 'span' : 'mark');
+    if (tag) x.className = 'tag';
+    else if (p[0] === '#' && !words.includes(norm(p))) { el.append(p); continue; }
+    x.textContent = p;
+    el.append(x);
+  }
+}
+
+// 일기 쓰기 화면: 자주 쓰는 태그를 눌러서 넣기
+let myTags = [];
+function putText(v) { groupAt = 0; $('text').value = v; $('text').dispatchEvent(new Event('input')); groupAt = 0; } // 태그 하나가 되돌리기 한 번
+function drawTagBar() {
+  const used = tagsOf($('text').value).map(norm), bar = $('tagBar');
+  bar.textContent = '';
+  const add = document.createElement('button');
+  add.className = 'add';
+  add.textContent = '# 태그 넣기';
+  add.onclick = () => {
+    const t = $('text').value;
+    if (!t.endsWith('#')) putText(t + (t && !/\s$/.test(t) ? ' ' : '') + '#');
+    $('text').focus();
+    $('text').setSelectionRange($('text').value.length, $('text').value.length);
+  };
+  bar.append(add);
+  for (const [tag] of myTags.filter(([t]) => !used.includes(t)).slice(0, 8)) {
     const b = document.createElement('button');
-    const i = e.text.toLowerCase().indexOf(q);
-    b.textContent = `${e.d} ${e.mood || ''}  ${e.text.slice(Math.max(0, i - 15), i + 30)}`;
+    b.textContent = tag;
+    b.onclick = () => { const t = $('text').value.replace(/#$/, ''); putText(t + (t && !/\s$/.test(t) ? ' ' : '') + tag + ' '); };
+    bar.append(b);
+  }
+}
+$('text').addEventListener('input', drawTagBar);
+async function loadTagBar(d) {
+  myTags = [];
+  drawTagBar();
+  const list = countTags(await readAll());
+  if (d !== day || $('editor').hidden) return;
+  myTags = list;
+  drawTagBar();
+}
+
+// ---------- 검색: 내용과 해시태그, 띄어 쓰면 모두 들어 있는 일기만 ----------
+let allTags = [];
+function drawResults() {
+  const words = norm($('q').value).split(/\s+/).filter(w => w && w !== '#');
+  const has = (e, w) => {
+    if (!w.startsWith('#')) return norm(e.text).includes(w);
+    const own = tagsOf(e.text).map(norm);
+    // 똑같은 태그가 있으면 그것만, 아직 쓰는 중이면 그렇게 시작하는 태그를 찾음
+    return allTags.some(([t]) => t === w) ? own.includes(w) : own.some(t => t.startsWith(w));
+  };
+  const found = words.length ? all.filter(e => words.every(w => has(e, w))) : [];
+  $('tagList').textContent = '';
+  for (const [tag, n] of allTags.slice(0, 30)) {
+    const b = document.createElement('button'), c = document.createElement('small'), on = words.includes(tag);
+    c.textContent = n;
+    b.append(tag, c);
+    if (on) b.className = 'on';
+    b.setAttribute('aria-pressed', on);
+    b.onclick = () => { $('q').value = (on ? words.filter(w => w !== tag) : [...words, tag]).join(' '); drawResults(); };
+    $('tagList').append(b);
+  }
+  $('found').textContent = words.length ? (found.length ? `일기 ${found.length}개` : '찾는 일기가 없어요') : allTags.length ? '' : '일기에 #여행 처럼 쓰면 여기에 태그가 모여요';
+  $('results').textContent = '';
+  for (const e of found) {
+    const b = document.createElement('button'), title = document.createElement('b'), body = document.createElement('span');
+    const text = e.text.normalize('NFC').trim(), at = Math.max(0, norm(text).indexOf(words[0]) - 20);
+    title.textContent = `${e.d} ${e.mood || ''}`;
+    paintText(body, (at ? '…' : '') + text.slice(at, at + 90) + (text.length > at + 90 ? '…' : ''), words);
+    b.append(title, body);
     b.onclick = run(() => openDay(e.d));
     $('results').append(b);
   }
 }
 $('openSearch').onclick = run(async () => {
-  all = [];
-  for (const d of (await keys('entries')).reverse()) all.push({ d, ...await readEntry(d) });
+  await saving.catch(() => {});
+  all = await readAll();
+  allTags = countTags(all);
   $('q').value = '';
   drawResults();
   show('search');
@@ -1165,6 +1254,7 @@ const VERSIONS = [
   '연도와 달 바로 이동, 기본 배경 4가지',
   '사진 용량 줄이기와 원본 저장 스위치, 기념일 수정',
   '화면이 확대되지 않게 고침 (사진 크게 보기에서만 확대)',
+  '해시태그와 태그 검색',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

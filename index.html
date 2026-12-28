@@ -48,6 +48,7 @@
   <div id="moods"></div>
   <button id="undo" class="mini" disabled>↶ 글 되돌리기</button>
   <textarea id="text" placeholder="오늘은 어떤 하루였나요?"></textarea>
+  <div id="tagBar" class="tags"></div>
   <label class="btn">사진·영상 추가<input id="files" type="file" accept="image/*,video/*" multiple hidden></label>
   <div id="media"></div>
   <button id="del" class="sub">이 날 일기 삭제</button>
@@ -61,7 +62,9 @@
 
 <section id="search" hidden>
   <header><button id="closeSearch">닫기</button><h2>일기 검색</h2><span></span></header>
-  <input id="q" type="search" placeholder="예: 여행">
+  <input id="q" type="search" placeholder="예: 바다 또는 #여행">
+  <div id="tagList" class="tags"></div>
+  <p id="found"></p>
   <div id="results"></div>
 </section>
 

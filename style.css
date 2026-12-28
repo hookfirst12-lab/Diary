@@ -197,3 +197,17 @@ select:not(#jYear){font-size:max(16px,var(--fs,16px))!important}
 /* 사진 크게 보기는 앱이 직접 확대를 처리 */
 #viewer{touch-action:none;overflow:hidden}
 #vStage img{will-change:transform;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* ===== 해시태그 ===== */
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tags:empty{display:none}
+.tags button{padding:9px 13px;font-size:14px;border-radius:18px;background:#e8f3fa;color:#24516e;max-width:100%;overflow-wrap:anywhere}
+.tags button.on{background:var(--accent,#9ccbe8);color:var(--on-accent,#222)}
+.tags button.add{background:none;box-shadow:inset 0 0 0 1px #b9cfdd}
+.tags small{opacity:.7;margin-left:5px}
+.tag{color:#1f6a97;font-weight:600}
+#cal.light .tag{color:inherit}
+#found{margin:0 4px;font-size:14px;color:#5b6b78}
+#found:empty{display:none}
+#results button b,#results button>span{display:block;overflow-wrap:anywhere}
+#results mark{background:#fff0b3;color:inherit;border-radius:3px}
