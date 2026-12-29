@@ -2,7 +2,12 @@ const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
 let db, key, meta, view = new Date(), day, media = [], dirty = false, urls = [], bgUrl, backupFile, busy = false, sel, pvUrl;
 let mood = '', version = 0, timer, saving = Promise.resolve(), all = [];
-const MOODS = ['😊', '🥰', '😐', '😢', '😡'];
+const MOOD_NAMES = {
+  '😊': '기쁨', '🥰': '사랑', '😐': '보통', '😢': '슬픔', '😡': '화남', '🤩': '설렘', '😴': '피곤', '😌': '편안', '😆': '신남', '🥳': '축하', '😎': '뿌듯', '🥹': '감동',
+  '🙏': '감사', '💪': '열심', '😋': '맛있음', '🤔': '고민', '😰': '불안', '😔': '우울', '😤': '답답', '😳': '민망', '😮': '놀람', '🥱': '지루', '🤒': '아픔', '🫠': '멍함',
+};
+const FIRST_MOODS = ['😊', '🥰', '😐', '😢', '😡'];
+let MOODS = [...FIRST_MOODS];
 let ddays = [], shareKind = 'backup';
 
 // ---------- 저장소(IndexedDB): 아이폰 안의 작은 데이터베이스 ----------
@@ -15,12 +20,23 @@ const openDB = () => new Promise((ok, no) => {
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const get = (s, k) => req(db.transaction(s).objectStore(s).get(k));
 const keys = s => req(db.transaction(s).objectStore(s).getAllKeys());
+// 한 번 푼 일기를 앱이 켜져 있는 동안 기억함 (폰에 저장하지 않고, 잠그면 사라짐)
+const memo = new Map();
+let memoTurn = 0;
+const copyOf = e => ({ ...e, media: e.media.map(m => ({ ...m })) });
 // 여러 변경을 한 번에 처리: 전부 성공하거나 전부 취소
 const write = fn => new Promise((ok, no) => {
   const t = db.transaction(['kv', 'entries', 'media'], 'readwrite');
-  t.oncomplete = ok;
-  t.onabort = t.onerror = () => no(t.error);
-  fn(n => t.objectStore(n));
+  const changedDays = new Set(), forget = () => { memoTurn++; if (changedDays.has('*')) memo.clear(); else changedDays.forEach(d => memo.delete(d)); };
+  t.oncomplete = () => { forget(); ok(); };
+  t.onabort = t.onerror = () => { forget(); no(t.error); };
+  fn(n => {
+    const st = t.objectStore(n);
+    if (n !== 'entries') return st;
+    // 일기가 바뀌면 기억해 둔 것을 버려서 옛 내용이 나오지 않게 함
+    const mark = d => { changedDays.add(d); forget(); };
+    return { put: (v, d) => { mark(d); return st.put(v, d); }, delete: d => { mark(d); return st.delete(d); }, clear: () => { mark('*'); return st.clear(); } };
+  });
 });
 
 // ---------- 암호화 ----------
@@ -34,9 +50,14 @@ async function lockData(buf, k = key) {
   return { iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, buf) };
 }
 const openData = (o, k = key) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: o.iv }, k, o.data);
+const parse = async v => JSON.parse(dec.decode(await openData(v)));
 const readEntry = async d => {
-  const e = await get('entries', d);
-  return e ? JSON.parse(dec.decode(await openData(e))) : { text: '', media: [] };
+  if (memo.has(d)) return copyOf(memo.get(d));
+  const turn = memoTurn, v = await get('entries', d);
+  if (!v) return { text: '', media: [] };
+  const e = await parse(v);
+  if (turn === memoTurn) memo.set(d, e);
+  return copyOf(e);
 };
 
 function show(id) {
@@ -75,6 +96,7 @@ const NO_PW = 'no-password'; // 비밀번호를 끄면 누구나 여는 고정 �
 async function init() {
   db = await openDB();
   meta = await get('kv', 'meta');
+  await applyTheme();
   if (meta && meta.open) {
     $('lock').hidden = true;
     key = await makeKey(NO_PW, meta.salt);
@@ -92,7 +114,8 @@ async function enter() {
   $('pw').value = $('pw2').value = '';
   if (!await get('kv', 'bak')) await write(s => s('kv').put(Date.now(), 'bak'));
   await applyBg();
-  await applyInk();
+  await applyTheme();
+  await loadMoods();
   await applyAccent();
   await applyFont();
   await applyOrig();
@@ -103,6 +126,7 @@ async function enter() {
   await drawCalendar();
   show('cal');
   askKeep();
+  setTimeout(() => readAll().catch(() => {}), 1200); // 달력이 뜬 뒤에 미리 풀어둠
   // 지난번에 만든 임시 백업 파일 정리
   if (!backupFile) try { await (await navigator.storage.getDirectory()).removeEntry('backup.tmp'); } catch {}
 }
@@ -349,7 +373,7 @@ async function select(d) {
   if (pvUrl) URL.revokeObjectURL(pvUrl);
   pvUrl = null;
   const photo = e.media.find(m => m.type.startsWith('image'));
-  if (photo) pvUrl = URL.createObjectURL(new Blob([await openData(await get('media', mk(photo.id)))], { type: photo.type }));
+  if (photo) try { pvUrl = URL.createObjectURL(await loadMedia(photo)); } catch {} // 사진이 깨졌어도 글은 보이게
   $('pvImg').hidden = !pvUrl;
   if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
   const line = $('pvDate'), more = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; line.append(x); };
@@ -418,6 +442,7 @@ function drawSheet(src) {
     const iw = bgPic.naturalWidth * k, ih = bgPic.naturalHeight * k;
     g.drawImage(bgPic, (bw - iw) / 2 - box.left, (bh - ih) / 2 - box.top, iw, ih);
   }
+  if (isDark()) { g.fillStyle = 'rgba(10,15,20,.74)'; g.fillRect(0, 0, W, H); }
   g.fillStyle = dark ? 'rgba(0,0,0,.5)' : 'rgba(255,254,250,.7)';
   g.fillRect(0, 0, W, H);
   const clear = v => !v || v === 'transparent' || /,\s*0\)$/.test(v);
@@ -801,10 +826,10 @@ function drawMedia() {
       el.controls = el.playsInline = true;
     } else {
       el.className = 'play';
-      el.textContent = '▶ 영상 불러오기';
+      el.textContent = m.type.startsWith('video') ? '▶ 영상 불러오기' : '사진을 열지 못했어요 (눌러서 다시 시도)';
       el.onclick = run(async () => {
         el.textContent = '불러오는 중…';
-        try { m.blob = await loadMedia(m); } catch { el.textContent = '영상을 열지 못했어요'; return; }
+        try { m.blob = await loadMedia(m); } catch { el.textContent = '파일을 열지 못했어요'; return; }
         drawMedia();
       });
     }
@@ -849,7 +874,7 @@ async function openDay(d, from) {
   const list = [];
   for (const m of e.media) {
     // 영상은 크니까 재생을 누를 때 풀어서 일기가 빨리 열리게 함
-    list.push(m.type.startsWith('video') ? { ...m } : { ...m, blob: await loadMedia(m) });
+    list.push(m.type.startsWith('video') ? { ...m } : { ...m, blob: await loadMedia(m).catch(() => null) });
   }
   day = d; media = list; dirty = false; mood = e.mood || '';
   $('status').textContent = '';
@@ -888,16 +913,46 @@ $('undo').onclick = () => {
 };
 
 // ---------- 기분 ----------
+function moodButton(face, act) {
+  const b = document.createElement('button'), name = document.createElement('small');
+  name.textContent = MOOD_NAMES[face] || '';
+  b.append(face, name);
+  b.onclick = act;
+  return b;
+}
 function drawMoods() {
+  // 지금은 뺀 기분이라도 그날 골라둔 것이면 보여줌
+  const list = mood && !MOODS.includes(mood) ? [...MOODS, mood] : MOODS;
   $('moods').textContent = '';
-  for (const face of MOODS) {
-    const b = document.createElement('button');
-    b.textContent = face;
+  $('moods').style.setProperty('--n', list.length <= 6 ? Math.max(4, list.length) : list.length <= 8 ? 4 : 5);
+  for (const face of list) {
+    const b = moodButton(face, () => { mood = mood === face ? '' : face; drawMoods(); changed(); });
     if (face === mood) b.className = 'on';
-    b.onclick = () => { mood = mood === face ? '' : face; drawMoods(); changed(); };
+    b.setAttribute('aria-pressed', face === mood);
     $('moods').append(b);
   }
 }
+async function loadMoods() {
+  const v = await get('kv', 'moods');
+  MOODS = v && v.length ? v : [...FIRST_MOODS];
+  const set = list => run(async () => {
+    if (!list.length) return alert('기분은 하나 이상 있어야 해요');
+    if (list.length > 15) return alert('기분은 15개까지 넣을 수 있어요');
+    await write(s => s('kv').put(list, 'moods'));
+    await loadMoods();
+  });
+  $('moodNow').replaceChildren(...MOODS.map(f => moodButton(f, set(MOODS.filter(x => x !== f)))));
+  $('moodMore').replaceChildren(...Object.keys(MOOD_NAMES).filter(f => !MOODS.includes(f)).map(f => moodButton(f, set([...MOODS, f]))));
+  $('moodReset').onclick = set([...FIRST_MOODS]);
+  $('moodAdd').onclick = () => {
+    const t = $('moodOwn').value.trim();
+    const face = window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(t)].map(x => x.segment)[0] : [...t][0];
+    if (!face || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(face)) return alert('이모지를 하나 넣어주세요');
+    $('moodOwn').value = '';
+    if (!MOODS.includes(face)) set([...MOODS, face])();
+  };
+}
+$('openMood').onclick = () => $('moodBox').hidden = !$('moodBox').hidden;
 
 // ---------- 사진 저장 화질 ----------
 async function applyOrig() {
@@ -1041,13 +1096,25 @@ async function applyBg() {
 $('remind').onclick = () => $('openSet').click();
 
 // ---------- 글자색 ----------
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+async function applyTheme() {
+  const t = await get('kv', 'theme') || 'light';
+  document.documentElement.dataset.theme = t === 'dark' || (t === 'auto' && sysDark.matches) ? 'dark' : 'light';
+  $('theme').value = t;
+  await applyInk();
+}
+$('theme').onchange = run(async () => { const t = $('theme').value; await write(s => s('kv').put(t, 'theme')); await applyTheme(); });
+sysDark.addEventListener('change', () => applyTheme().catch(() => {}));
+const bright = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150; };
 async function applyInk() {
-  const c = await get('kv', 'ink') || '';
-  $('cal').style.setProperty('--ink', c || '#222222');
-  $('ink').value = c || '#222222';
+  const c = await get('kv', 'ink') || '#222222';
+  $('ink').value = c;
+  // 어두운 화면에서 글자색이 어두우면 안 보이니 밝은색으로 대신함
+  const ink = isDark() && !bright(c) ? '#e8edf1' : c;
+  $('cal').style.setProperty('--ink', ink);
   // 밝은 글자색이면 상자를 어둡게 해서 글자가 보이게 함
-  const [r, g, b] = [1, 3, 5].map(i => parseInt((c || '#222222').slice(i, i + 2), 16));
-  $('cal').classList.toggle('light', r * 0.299 + g * 0.587 + b * 0.114 > 150);
+  $('cal').classList.toggle('light', bright(ink));
 }
 $('ink').onchange = run(async () => { const c = $('ink').value; await write(s => s('kv').put(c, 'ink')); await applyInk(); });
 $('inkClear').onclick = run(async () => { await write(s => s('kv').delete('ink')); await applyInk(); });
@@ -1087,21 +1154,27 @@ let statMonth;
 async function drawStats() {
   const y = statMonth.getFullYear(), m = statMonth.getMonth();
   const prefix = `${y}-${pad(m + 1)}`;
-  const count = MOODS.map(() => 0);
+  const list = [...MOODS], count = MOODS.map(() => 0);
   for (const d of (await keys('entries')).filter(d => d.startsWith(prefix))) {
-    const i = MOODS.indexOf((await readEntry(d)).mood);
-    if (i >= 0) count[i]++;
+    const face = (await readEntry(d)).mood;
+    if (!face) continue;
+    let i = list.indexOf(face);
+    if (i < 0) { i = list.push(face) - 1; count.push(0); } // 지금은 뺀 기분도 셈
+    count[i]++;
   }
   const total = count.reduce((x, n) => x + n, 0);
   $('statTitle').textContent = `${y}년 ${m + 1}월 기분`;
   $('bars').textContent = total ? `기분을 남긴 날: ${total}일` : '이 달에는 남긴 기분이 없어요';
-  MOODS.forEach((face, i) => {
+  list.forEach((face, i) => {
     const row = document.createElement('div'), bar = document.createElement('progress'), n = document.createElement('span');
     row.className = 'bar';
     bar.max = total || 1;
     bar.value = count[i];
     n.textContent = count[i] + '일';
-    row.append(face, bar, n);
+    const label = document.createElement('div'), name = document.createElement('small');
+    name.textContent = MOOD_NAMES[face] || '';
+    label.append(face, name);
+    row.append(label, bar, n);
     $('bars').append(row);
   });
 }
@@ -1285,8 +1358,16 @@ function countTags(entries) {
   return [...n].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'ko'));
 }
 async function readAll() {
+  const turn = memoTurn, days = await keys('entries'), miss = days.filter(d => !memo.has(d)), fresh = new Map();
+  if (miss.length > 30) { // 많으면 한꺼번에 꺼내서 여러 개씩 동시에 풂
+    const store = db.transaction('entries').objectStore('entries'), [ks, vs] = await Promise.all([req(store.getAllKeys()), req(store.getAll())]);
+    const at = new Map(ks.map((k, i) => [k, vs[i]]));
+    for (let i = 0; i < miss.length; i += 100)
+      await Promise.all(miss.slice(i, i + 100).map(async d => { if (at.has(d)) fresh.set(d, await parse(at.get(d))); }));
+    if (turn === memoTurn) fresh.forEach((e, d) => memo.set(d, e));
+  }
   const list = [];
-  for (const d of (await keys('entries')).reverse()) list.push({ d, ...await readEntry(d) });
+  for (const d of days.reverse()) list.push({ d, ...(memo.get(d) || fresh.get(d) || await readEntry(d)) });
   return list;
 }
 // 글을 넣으면서 태그는 색을, 찾는 말은 형광펜을 칠함
@@ -1360,7 +1441,7 @@ function drawResults() {
   }
   $('found').textContent = words.length ? (found.length ? `일기 ${found.length}개` : '찾는 일기가 없어요') : allTags.length ? '' : '일기에 #여행 처럼 쓰면 여기에 태그가 모여요';
   $('results').textContent = '';
-  for (const e of found) {
+  const more = from => found.slice(from, from + 60).forEach(e => {
     const b = document.createElement('button'), title = document.createElement('b'), body = document.createElement('span');
     const text = e.text.normalize('NFC').trim(), at = Math.max(0, norm(text).indexOf(words[0]) - 20);
     title.textContent = `${e.d} ${e.mood || ''}`;
@@ -1368,7 +1449,17 @@ function drawResults() {
     b.append(title, body);
     b.onclick = run(() => openDay(e.d));
     $('results').append(b);
-  }
+  });
+  const page = from => {
+    more(from);
+    if (found.length <= from + 60) return;
+    const b = document.createElement('button');
+    b.className = 'sub';
+    b.textContent = `더 보기 (${found.length - from - 60}개 남음)`;
+    b.onclick = () => { b.remove(); page(from + 60); };
+    $('results').append(b);
+  };
+  page(0);
 }
 $('openSearch').onclick = run(async () => {
   await saving.catch(() => {});
@@ -1467,7 +1558,7 @@ $('backup').onclick = run(async () => {
       const v = await get('kv', k);
       if (v) head[k] = await add(v);
     }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig']) head[k] = await get('kv', k);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods']) head[k] = await get('kv', k);
     const json = enc.encode(JSON.stringify(head));
     await out.add(json);
     await out.add(new Uint32Array([json.length]));
@@ -1560,7 +1651,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
       await write(s => s('media').put(v, newMeta.ns + o.k));
     }
     for (const k of SECRETS) if (head[k]) { const v = await take(head[k]); await test(v); rows.push(['kv', k, v]); }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig']) if (head[k]) rows.push(['kv', k, head[k]]);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods']) if (head[k]) rows.push(['kv', k, head[k]]);
     // 3) 바꿔치기: 전부 성공하거나 지금 일기 그대로
     await write(s => {
       s('kv').clear();
@@ -1826,6 +1917,7 @@ const VERSIONS = [
   '달력 한 장이 종이처럼 부드럽게 휘며 넘어가기',
   '잡은 위치에 따라 말리는 종이와 종이 질감',
   '공휴일 이름 표시, 빨간 날은 골라도 빨갛게',
+  '어두운 화면, 기분 이모지 고르기, 일기가 많아도 빠르게',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

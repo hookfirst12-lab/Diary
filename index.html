@@ -89,6 +89,7 @@
   <h3>꾸미기</h3>
   <div class="group">
     <div class="bgrow"><span>배경</span><label class="mini strong">내 사진 고르기<input id="bgFile" type="file" accept="image/*" hidden></label><div id="bgList"></div></div>
+    <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정 따라</option></select></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
     <div class="row"><label for="accent">버튼·날짜 색</label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
     <div class="row"><label for="font">글꼴</label><select id="font"><option value="">고딕</option><option value="serif">명조</option></select></div>
@@ -106,6 +107,15 @@
       <button id="ddCancel" class="sub" hidden>수정 취소</button>
       <p>눌러서 수정할 수 있어요. 위의 2개가 달력에 표시돼요.</p>
       <div id="ddList"></div>
+    </div>
+    <button id="openMood" class="row go">기분 이모지</button>
+    <div id="moodBox" class="inner" hidden>
+      <p>지금 쓰는 기분 (누르면 빠져요)</p>
+      <div id="moodNow" class="mpick"></div>
+      <p>더할 기분 (누르면 들어가요)</p>
+      <div id="moodMore" class="mpick"></div>
+      <div class="own"><input id="moodOwn" type="text" placeholder="다른 이모지 직접 넣기" aria-label="이모지"><button id="moodAdd">넣기</button></div>
+      <button id="moodReset" class="sub">처음 5개로</button>
     </div>
     <button id="openStats" class="row go">월별 기분 통계</button>
     <label class="row switch"><span>사진을 원본으로 저장<small id="origHint"></small></span><input id="orig" type="checkbox"><i></i></label>
