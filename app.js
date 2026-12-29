@@ -103,7 +103,10 @@ async function init() {
     key = await makeKey(NO_PW, meta.salt);
     return enter();
   }
-  $('lockMsg').textContent = meta ? '비밀번호를 입력하세요' : '새 비밀번호를 정하세요 (1자 이상). 잊으면 복구할 수 없어요.';
+  face = meta && await get('kv', 'face') || null;
+  $('faceOpen').hidden = !face;
+  $('lock').classList.toggle('face', !!face);
+  $('lockMsg').textContent = face ? `${FACE}로 열거나 비밀번호를 입력하세요` : meta ? '비밀번호를 입력하세요' : '새 비밀번호를 정하세요 (1자 이상). 잊으면 복구할 수 없어요.';
   $('pw2').hidden = $('noPw').hidden = !!meta;
   const photo = meta && await get('kv', 'lockbg');
   const preset = meta && await get('kv', 'preset');
@@ -162,6 +165,98 @@ $('unlock').onclick = run(async () => {
 });
 $('noPw').onclick = run(async () => {
   if (confirm('비밀번호가 없으면 이 폰을 만지는 사람은 누구나 일기를 볼 수 있어요. 계속할까요?')) await start('', true);
+});
+
+// ---------- Face ID·지문으로 열기 ----------
+// 폰의 패스키가 얼굴을 확인한 뒤에만 내주는 비밀값(PRF)으로 일기 열쇠를 한 번 더 잠가 둠.
+// 얼굴 정보는 앱에 오지 않고, 비밀번호 자체도 저장하지 않음
+let face = null;
+const FACE = /iPhone/.test(navigator.userAgent) ? 'Face ID' : '지문·얼굴';
+$('faceOpen').textContent = $('faceName').textContent = `${FACE}로 열기`;
+const canFace = () => !!(window.PublicKeyCredential && navigator.credentials);
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+async function faceKey(secret) {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('diary-face') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const secretOf = c => { const p = c && c.getClientExtensionResults().prf; return p && p.results && p.results.first; };
+const askFace = (id, salt) => navigator.credentials.get({ publicKey: {
+  challenge: rand(32), allowCredentials: [{ type: 'public-key', id, transports: ['internal'] }], userVerification: 'required', timeout: 60000, extensions: { prf: { eval: { first: salt } } },
+} });
+const faceStopped = e => ['NotAllowedError', 'AbortError'].includes(e && e.name);
+$('faceOpen').onclick = run(async () => {
+  let secret;
+  try { secret = secretOf(await askFace(face.id, face.salt)); }
+  catch (e) {
+    if (!faceStopped(e)) console.warn(e);
+    $('lockMsg').textContent = `${FACE} 확인이 안 됐어요. 다시 누르거나 비밀번호를 입력하세요`;
+    return;
+  }
+  try {
+    const raw = await openData(face.box, await faceKey(secret));
+    const k = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    await openData(meta.check, k);
+    key = k;
+  } catch {
+    $('lockMsg').textContent = `${FACE}로 열지 못했어요. 비밀번호로 연 다음 설정에서 다시 켜주세요`;
+    return;
+  }
+  await enter();
+});
+function drawFace() {
+  $('faceRow').hidden = !!meta.open || !canFace();
+  $('toggleFace').checked = !!face;
+  $('faceHint').textContent = face ? '켜짐: 비밀번호로도 계속 열 수 있어요' : '꺼짐';
+  $('faceBox').hidden = true;
+  $('facePw').value = '';
+  $('facePw').hidden = false;
+  $('faceAdd').textContent = '확인하고 등록하기';
+  pending = null;
+}
+let pending = null; // 등록은 됐지만 비밀값을 받으려면 한 번 더 확인해야 하는 상태
+$('toggleFace').onchange = async () => {
+  if (busy) { $('toggleFace').checked = !$('toggleFace').checked; return; }
+  if ($('toggleFace').checked) { $('faceBox').hidden = false; $('faceHint').textContent = '지금 비밀번호를 확인하면 켜져요'; return; }
+  if (face) await run(async () => { await write(s => s('kv').delete('face')); face = null; })();
+  drawFace();
+};
+async function saveFace(p, secret) {
+  const rec = { id: p.id, salt: p.salt, box: await lockData(p.raw, await faceKey(secret)) };
+  await write(s => s('kv').put(rec, 'face'));
+  face = rec;
+  drawFace();
+  alert(`켰어요. 다음부터 ${FACE}로 열 수 있어요.\n비밀번호는 폰을 바꾸거나 백업을 불러올 때 필요하니 꼭 기억해 주세요.`);
+}
+$('faceAdd').onclick = run(async () => {
+  try {
+    if (!pending) {
+      const base = await crypto.subtle.importKey('raw', enc.encode($('facePw').value), 'PBKDF2', false, ['deriveBits']);
+      const raw = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: meta.salt, iterations: 600000, hash: 'SHA-256' }, base, 256);
+      try { await openData(meta.check, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt'])); }
+      catch { return alert('지금 비밀번호가 달라요'); }
+      const salt = rand(32), name = document.title;
+      const c = await navigator.credentials.create({ publicKey: {
+        challenge: rand(32), rp: { name }, user: { id: rand(16), name, displayName: name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+        attestation: 'none', timeout: 60000, extensions: { prf: { eval: { first: salt } } },
+      } });
+      const p = { id: c.rawId, salt, raw }, secret = secretOf(c), prf = c.getClientExtensionResults().prf;
+      if (secret) return saveFace(p, secret);
+      if (prf && prf.enabled === false) { drawFace(); return alert('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
+      pending = p;
+      $('facePw').value = '';
+      $('facePw').hidden = true;
+      $('faceAdd').textContent = '한 번 더 확인하면 끝나요';
+      return;
+    }
+    const secret = secretOf(await askFace(pending.id, pending.salt));
+    if (!secret) { drawFace(); return alert('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
+    await saveFace(pending, secret);
+  } catch (e) {
+    if (!faceStopped(e)) throw e;
+    alert(`${FACE} 확인이 취소됐어요. 다시 눌러주세요.`);
+  }
 });
 
 // ---------- 달력 ----------
@@ -1303,6 +1398,7 @@ function drawPwMenu() {
   $('openPw').hidden = $('lockNow').hidden = !!meta.open;
   $('pwBox').hidden = true;
   pwMode = null;
+  drawFace();
 }
 function openPwBox(mode) {
   pwMode = mode;
@@ -1329,7 +1425,8 @@ async function rekey(next, off) {
       if (v) rows.push(['kv', k, await lockData(await openData(v), newKey)]);
     }
     // 바꿔치기: 전부 성공하거나 예전 상태 그대로
-    await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); });
+    await write(s => { rows.forEach(([name, k, v]) => s(name).put(v, k)); s('kv').put(newMeta, 'meta'); s('kv').delete('face'); });
+    face = null; // 열쇠가 바뀌었으니 얼굴 등록은 다시 해야 함
     key = newKey;
     meta = newMeta;
   } finally {
@@ -1359,10 +1456,11 @@ $('changePw').onclick = run(async () => {
   }
   $('changePw').textContent = '변경 중… 앱을 닫지 마세요';
   try {
+    const had = !!face;
     await rekey(next, false);
     $('pwOld').value = $('pwNew').value = $('pwNew2').value = '';
     drawPwMenu();
-    alert('새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.');
+    alert('새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.' + (had ? `\n\n${FACE}로 열기는 꺼졌어요. 다시 켜주세요.` : ''));
   } finally { $('changePw').textContent = label; }
 });
 
@@ -1853,6 +1951,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
       s('kv').put(newMeta, 'meta');
       rows.forEach(([name, k, v]) => s(name).put(v, k));
     });
+    face = null;
     key = newKey;
     meta = newMeta;
   } finally {
@@ -2161,6 +2260,8 @@ const VERSIONS = [
   '일기 쓸 때 커서가 줄을 넘지 않게',
   '설정을 분류별 상자로 나눔',
   '버튼·날짜 색을 고르면 앱 전체 색이 함께 바뀜',
+  'Face ID나 지문으로 열기',
+  '제목과 날짜 글씨체를 하나로',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

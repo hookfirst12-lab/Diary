@@ -17,6 +17,7 @@
 <section id="lock">
   <h1>여느 날</h1>
   <p id="lockMsg"></p>
+  <button id="faceOpen" hidden></button>
   <input id="pw" type="password" placeholder="비밀번호">
   <input id="pw2" type="password" placeholder="비밀번호 다시 입력" hidden>
   <button id="unlock">열기</button>
@@ -129,6 +130,12 @@
   <div class="sec" id="sec2"><h3>잠금</h3>
   <div class="group">
     <label class="row switch"><span>비밀번호 사용<small id="pwHint"></small></span><input id="togglePw" type="checkbox"><i></i></label>
+    <label id="faceRow" class="row switch"><span><span id="faceName"></span><small id="faceHint"></small></span><input id="toggleFace" type="checkbox"><i></i></label>
+    <div id="faceBox" class="inner" hidden>
+      <input id="facePw" type="password" placeholder="지금 비밀번호">
+      <button id="faceAdd">확인하고 등록하기</button>
+      <p>얼굴 정보는 앱에 오지 않고, 일기도 폰 밖으로 나가지 않아요. 폰의 '암호' 앱에 열쇠만 하나 생겨요. 비밀번호는 계속 필요하니 잊지 마세요.</p>
+    </div>
     <button id="openPw" class="row go">비밀번호 변경</button>
     <div id="pwBox" class="inner" hidden>
       <input id="pwOld" type="password" placeholder="지금 비밀번호">

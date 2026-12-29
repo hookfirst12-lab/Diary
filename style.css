@@ -1,6 +1,6 @@
 /* ===== 글꼴 ===== */
 @font-face{font-family:'DiaryMyeongjo';src:url(myeongjo.woff) format('woff')}
-@font-face{font-family:'DiaryHand';src:url(hand.woff) format('woff')} /* 숫자만 들어 있는 손글씨 느낌 글꼴 */
+@font-face{font-family:'DiaryHand';src:url(hand.woff) format('woff')} /* 제목과 날짜 글꼴: 고운돋움에서 화면에 쓰는 글자만 */
 :root{--title:'DiaryHand','DiaryMyeongjo',serif;--line:rgba(110,150,180,.28);--sf:#fffefc;--sh:255,254,250;--tx:#2b3640;--mu:#5b6b78;--link:#2a628a;--bd:#d5e1e9;--soft:#edf3f7;--hl:#fff0b3}
 /* 어두운 화면 */
 :root[data-theme=dark]{color-scheme:dark;--line:rgba(150,180,205,.2);--sf:#252d35;--sh:24,30,37;--tx:#e6ebef;--mu:#a3b3bf;--link:#9ccbe8;--bd:#3d4954;--soft:#303a44;--hl:#6b5a1a}
@@ -357,7 +357,7 @@ section>header>#save{background:var(--accent,#9ccbe8);color:var(--on-accent,#222
 .week{font:500 12px var(--font,-apple-system,sans-serif);padding-bottom:8px}
 .week b{font-weight:500;opacity:.6}
 .week b:first-child,.week b:last-child{opacity:1}
-.days .num{border-radius:50%;font-size:17px}
+.days .num{border-radius:50%;font-size:17px;font-weight:600}
 .days .today .num,.days .red.today .num{box-shadow:none;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 .days .today:not(.red) .num{color:var(--link)}
 #cal.light .days .today:not(.red) .num{color:var(--pale,#9ccbe8)}
@@ -412,3 +412,8 @@ section>header>#save{background:var(--accent,#9ccbe8);color:var(--on-accent,#222
 .jb{gap:0;border-top:1px solid var(--line);padding-top:6px}
 .jb button,.jb button.sub{height:44px;padding:0;background:none;color:var(--link);font-size:15px;font-weight:600}
 .jb button.sub{color:var(--mu);font-weight:500}
+
+/* ----- Face ID로 열기 ----- */
+#lock.face #unlock{background:none;color:var(--link);font-weight:600}
+#lock.face #faceOpen{margin-bottom:14px}
+#faceBox p{margin:0;font-size:13px;line-height:1.5;color:var(--mu)}
