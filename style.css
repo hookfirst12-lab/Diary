@@ -459,3 +459,8 @@ section>header>#emptyTrash{color:#c23a2a}
 /* ----- 안내 문구는 단어 단위로 줄바꿈 ----- */
 #settings,#lock,.notice,#ask,#pick,#trash>p,.hint{word-break:keep-all;overflow-wrap:anywhere}
 #editor header h2{font-size:17px;white-space:nowrap}
+
+/* ----- 확인하는 창 ----- */
+#pick{z-index:30}
+#pickList .danger{background:#fbeceb;color:#c23a2a;font-weight:600}
+:root[data-theme=dark] #pickList .danger{background:#48302f;color:#ff9d90}

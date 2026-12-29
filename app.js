@@ -142,8 +142,8 @@ const run = fn => async e => {
   busy = true;
   try { await fn(e); }
   catch (err) {
-    if (!err || err.name === 'QuotaExceededError') alert('폰의 저장 공간이 부족해서 마치지 못했어요. 공간을 비우고 다시 해주세요.');
-    else alert('문제가 생겼어요: ' + (/[가-힣]/.test(err.message) ? err.message : `다시 한 번 해주세요 (${err.name || err.message})`));
+    if (!err || err.name === 'QuotaExceededError') say('폰의 저장 공간이 부족해서 마치지 못했어요. 공간을 비우고 다시 해주세요.');
+    else say('문제가 생겼어요: ' + (/[가-힣]/.test(err.message) ? err.message : `다시 한 번 해주세요 (${err.name || err.message})`));
   }
   finally { busy = false; }
 };
@@ -205,6 +205,7 @@ async function enter() {
   show('cal');
   askKeep();
   setTimeout(() => readAll().catch(() => {}), 1200); // 달력이 뜬 뒤에 미리 풀어둠
+  setTimeout(offer, 1500);
   // 지난번에 만든 임시 백업 파일 정리
   if (!backupFile) try { await (await navigator.storage.getDirectory()).removeEntry('backup.tmp'); } catch {}
 }
@@ -229,16 +230,16 @@ async function start(pw, open) {
 $('unlock').onclick = run(async () => {
   const pw = $('pw').value;
   if (!meta) {
-    if (!pw || pw !== $('pw2').value) return alert('비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
+    if (!pw || pw !== $('pw2').value) return say('비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
     return start(pw, false);
   }
   const k = await makeKey(pw, meta.salt);
-  try { await openData(meta.check, k); } catch { return alert('비밀번호가 맞지 않아요'); }
+  try { await openData(meta.check, k); } catch { return say('비밀번호가 맞지 않아요'); }
   key = k;
   await enter();
 });
 $('noPw').onclick = run(async () => {
-  if (confirm('비밀번호가 없으면 이 폰을 만지는 사람은 누구나 일기를 볼 수 있어요. 계속할까요?')) await start('', true);
+  if (await yes('비밀번호가 없으면 이 폰을 만지는 사람은 누구나 일기를 볼 수 있어요. 계속할까요?', '계속')) await start('', true);
 });
 
 // ---------- Face ID·지문으로 열기 ----------
@@ -299,7 +300,7 @@ async function saveFace(p, secret) {
   await write(s => s('kv').put(rec, 'face'));
   face = rec;
   drawFace();
-  alert(`켰어요. 다음부터 ${FACE}로 열 수 있어요.\n비밀번호는 폰을 바꾸거나 백업을 불러올 때 필요하니 꼭 기억해주세요.`);
+  say(`켰어요. 다음부터 ${FACE}로 열 수 있어요.\n비밀번호는 폰을 바꾸거나 백업을 불러올 때 필요하니 꼭 기억해주세요.`);
 }
 $('faceAdd').onclick = run(async () => {
   try {
@@ -307,7 +308,7 @@ $('faceAdd').onclick = run(async () => {
       const base = await crypto.subtle.importKey('raw', enc.encode($('facePw').value), 'PBKDF2', false, ['deriveBits']);
       const raw = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: meta.salt, iterations: 600000, hash: 'SHA-256' }, base, 256);
       try { await openData(meta.check, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt'])); }
-      catch { return alert('현재 비밀번호가 맞지 않아요'); }
+      catch { return say('현재 비밀번호가 맞지 않아요'); }
       const salt = rand(32), name = document.title;
       const c = await navigator.credentials.create({ publicKey: {
         challenge: rand(32), rp: { name }, user: { id: rand(16), name, displayName: name },
@@ -317,7 +318,7 @@ $('faceAdd').onclick = run(async () => {
       } });
       const p = { id: c.rawId, salt, raw }, secret = secretOf(c), prf = c.getClientExtensionResults().prf;
       if (secret) return saveFace(p, secret);
-      if (prf && prf.enabled === false) { drawFace(); return alert('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
+      if (prf && prf.enabled === false) { drawFace(); return say('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
       pending = p;
       $('facePw').value = '';
       $('facePw').hidden = true;
@@ -325,11 +326,11 @@ $('faceAdd').onclick = run(async () => {
       return;
     }
     const secret = secretOf(await askFace(pending.id, pending.salt));
-    if (!secret) { drawFace(); return alert('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
+    if (!secret) { drawFace(); return say('이 폰이나 브라우저는 아직 이 기능을 지원하지 않아요. 비밀번호로 열어주세요.'); }
     await saveFace(pending, secret);
   } catch (e) {
     if (!faceStopped(e)) throw e;
-    alert(`${FACE} 확인이 취소됐어요. 다시 눌러주세요.`);
+    say(`${FACE} 확인이 취소됐어요. 다시 눌러주세요.`);
   }
 });
 
@@ -1018,9 +1019,9 @@ function drawMedia() {
   });
 }
 // 크게 보는 화면에서 '삭제'를 눌렀을 때
-function dropMedia(id) {
+async function dropMedia(id) {
   const it = media.find(m => m.id === id);
-  if (!confirm(`이 ${it && it.type.startsWith('video') ? '영상을' : '사진을'} 삭제할까요?`)) return false;
+  if (!await yes(`이 ${it && it.type.startsWith('video') ? '영상을' : '사진을'} 삭제할까요?`, '삭제', true)) return false;
   media = media.filter(m => m.id !== id);
   changed();
   drawMedia();
@@ -1140,8 +1141,8 @@ async function loadMoods() {
   const v = await get('kv', 'moods');
   MOODS = v && v.length ? v : [...FIRST_MOODS];
   const set = list => run(async () => {
-    if (!list.length) return alert('기분은 하나 이상 있어야 해요');
-    if (list.length > 15) return alert('기분은 15개까지 넣을 수 있어요');
+    if (!list.length) return say('기분은 하나 이상 있어야 해요');
+    if (list.length > 15) return say('기분은 15개까지 넣을 수 있어요');
     await write(s => s('kv').put(list, 'moods'));
     await loadMoods();
   });
@@ -1151,7 +1152,7 @@ async function loadMoods() {
   $('moodAdd').onclick = () => {
     const t = $('moodOwn').value.trim();
     const face = window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(t)].map(x => x.segment)[0] : [...t][0];
-    if (!face || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(face)) return alert('이모지를 하나 넣어주세요');
+    if (!face || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(face)) return say('이모지를 하나 넣어주세요');
     $('moodOwn').value = '';
     if (!MOODS.includes(face)) set([...MOODS, face])();
   };
@@ -1194,12 +1195,13 @@ $('files').onchange = run(async e => {
   e.target.value = '';
   $('status').textContent = '처리 중…';
   for (const f of picked) {
-    if (f.type.startsWith('video') && f.size > 100 * 1024 * 1024) { alert(f.name + ': 영상은 100MB 이하만 첨부할 수 있어요'); continue; }
+    if (f.type.startsWith('video') && f.size > 100 * 1024 * 1024) { await say(f.name + '\n영상은 100MB 이하만 첨부할 수 있어요'); continue; }
     const blob = await get('kv', 'orig') ? f : await shrink(f);
     const thumb = blob.type.startsWith('image') ? await makeThumb(blob) : '';
     media.push({ id: crypto.randomUUID(), type: blob.type, blob, fresh: true, ...(thumb && { thumb }) });
     changed();
   }
+  if (!dirty) $('status').textContent = ''; // 너무 큰 영상만 골랐을 때 '처리 중'이 남지 않게
   drawMedia();
 });
 
@@ -1253,7 +1255,7 @@ async function closeEditor() {
 }
 $('save').onclick = run(async () => { await save(); await closeEditor(); });
 $('del').onclick = run(async () => {
-  if (!confirm('이날 일기를 휴지통으로 옮길까요? 사진과 영상도 함께 옮겨지고, 30일 동안 되살릴 수 있어요.')) return;
+  if (!await yes('이날 일기를 휴지통으로 옮길까요?\n사진과 영상도 함께 옮겨지고, 30일 동안 되살릴 수 있어요.', '휴지통으로 옮기기', true)) return;
   await save(); // 방금 쓴 글까지 저장한 다음 휴지통으로 옮김
   dirty = false;
   const old = await readEntry(day);
@@ -1411,7 +1413,7 @@ $('openFont').onclick = () => $('fontBox').hidden = !$('fontBox').hidden;
 $('openLic').onclick = run(async () => {
   const box = $('licBox');
   box.hidden = !box.hidden;
-  if (!box.hidden && !box.textContent) try { box.textContent = await (await fetch('font-license.txt')).text(); } catch { box.hidden = true; alert('인터넷에 연결되어 있을 때 볼 수 있어요.'); }
+  if (!box.hidden && !box.textContent) try { box.textContent = await (await fetch('font-license.txt')).text(); } catch { box.hidden = true; say('인터넷에 연결되어 있을 때 볼 수 있어요.'); }
 });
 // 아이폰 커서는 '윗줄 글자 아래끝 ~ 이 줄 글자 아래끝'이라, 공책 줄을 글자 아래끝에 맞춰야 커서가 줄을 넘지 않음
 function fitLines() {
@@ -1543,10 +1545,10 @@ $('togglePw').onchange = async () => {
 $('openPw').onclick = () => pwMode === 'change' ? drawPwMenu() : openPwBox('change');
 $('changePw').onclick = run(async () => {
   const next = $('pwNew').value, label = $('changePw').textContent;
-  if (!next || next !== $('pwNew2').value) return alert('새 비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
+  if (!next || next !== $('pwNew2').value) return say('새 비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
   if (pwMode === 'change') {
     try { await openData(meta.check, await makeKey($('pwOld').value, meta.salt)); }
-    catch { return alert('현재 비밀번호가 맞지 않아요'); }
+    catch { return say('현재 비밀번호가 맞지 않아요'); }
   }
   $('changePw').textContent = '변경 중… 앱을 닫지 마세요';
   try {
@@ -1554,7 +1556,7 @@ $('changePw').onclick = run(async () => {
     await rekey(next, false);
     $('pwOld').value = $('pwNew').value = $('pwNew2').value = '';
     drawPwMenu();
-    alert('새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.' + (had ? `\n\n${FACE}로 열기는 꺼졌어요. 다시 켜주세요.` : ''));
+    say('새 비밀번호를 적용했어요. 백업도 다시 만들어주세요.' + (had ? `\n\n${FACE}로 열기는 꺼졌어요. 다시 켜주세요.` : ''));
   } finally { $('changePw').textContent = label; }
 });
 
@@ -1610,7 +1612,11 @@ function drawDdays() {
     up.onclick = run(() => { const list = [...ddays]; [list[i - 1], list[i]] = [list[i], list[i - 1]]; return saveDdays(list); });
     del.textContent = '삭제';
     del.className = 'sub';
-    del.onclick = run(() => confirm(`'${x.name}'을(를) 삭제할까요?`) && saveDdays(ddays.filter((_, k) => k !== i)).then(() => { if (!ddEdit && !$('ddCancel').hidden) editDday(); }));
+    del.onclick = run(async () => {
+      if (!await yes(`기념일 '${x.name}'\n삭제할까요?`, '삭제', true)) return;
+      await saveDdays(ddays.filter((_, k) => k !== i));
+      if (!ddEdit && !$('ddCancel').hidden) editDday();
+    });
     row.append(label, up, del);
     $('ddList').append(row);
   });
@@ -1642,7 +1648,7 @@ async function saveDdays(list) {
 $('openDday').onclick = () => $('ddayBox').hidden = !$('ddayBox').hidden;
 $('ddAdd').onclick = run(async () => {
   const name = $('ddName').value.trim(), date = $('ddDate').value;
-  if (!name || !date) return alert('이름과 날짜를 모두 넣어주세요');
+  if (!name || !date) return say('이름과 날짜를 모두 넣어주세요');
   const item = { name, date, type: $('ddType').value };
   await saveDdays(ddEdit ? ddays.map(x => x === ddEdit ? item : x) : [...ddays, item]);
   editDday();
@@ -1776,7 +1782,7 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
-$('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; show('settings'); };
+$('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; showVer().catch(() => {}); show('settings'); };
 $('closeSet').onclick = () => show('cal');
 // 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
 for (const [id, close] of [['settings', 'closeSet'], ['search', 'closeSearch'], ['stats', 'closeStats'], ['gallery', 'closeGallery'], ['trash', 'closeTrash']]) {
@@ -1891,7 +1897,7 @@ $('share').onclick = async () => {
 
 // ---------- 글만 내보내기 ----------
 $('exportText').onclick = run(async () => {
-  if (!confirm('텍스트 파일은 암호화되지 않아서 파일을 가진 사람은 누구나 읽을 수 있어요. 만들까요?')) return;
+  if (!await yes('텍스트 파일은 암호화되지 않아서 파일을 가진 사람은 누구나 읽을 수 있어요. 만들까요?', '만들기')) return;
   let out = '여느 날\n';
   for (const d of await keys('entries')) {
     const e = await readEntry(d);
@@ -1913,13 +1919,17 @@ const askPassword = msg => new Promise(ok => {
   $('ask').querySelector('form').onsubmit = e => { e.preventDefault(); end($('askPw').value); };
   $('askCancel').onclick = () => end(null);
 });
-// 여러 개 중에 고르는 안내창: [[이름, 설명, 값, 흐린 버튼인지]]
-const choose = (msg, list) => new Promise(ok => {
+// ---------- 안내창: 앱 색을 따르는 창 하나로 모두 보여줌. 겹치면 차례로 ----------
+// 여러 개 중에 고르기: [[이름, 설명, 값, 모양('sub' 흐리게, 'danger' 빨간 글씨)]]
+let line = Promise.resolve();
+const choose = (msg, list, kind = '') => line = line.then(() => new Promise(ok => {
+  if (document.activeElement) document.activeElement.blur(); // 키보드를 내려서 창이 가운데 보이게
   $('pickMsg').textContent = msg;
-  $('pickList').replaceChildren(...list.map(([name, info, value, soft]) => {
+  $('pick').dataset.kind = kind;
+  $('pickList').replaceChildren(...list.map(([name, info, value, look]) => {
     const b = document.createElement('button'), s = document.createElement('small');
     b.type = 'button';
-    if (soft) b.className = 'sub';
+    if (look) b.className = look === true ? 'sub' : look;
     s.textContent = info;
     b.append(name);
     if (info) b.append(s);
@@ -1927,7 +1937,9 @@ const choose = (msg, list) => new Promise(ok => {
     return b;
   }));
   $('pick').hidden = false;
-});
+}));
+const say = msg => choose(msg, [['확인', '', true]], 'simple');
+const yes = (msg, go, red) => choose(msg, [[go, '', true, red ? 'danger' : ''], ['취소', '', false, 'sub']], 'simple');
 
 // ---------- 백업 합치기: 지금 일기는 그대로 두고 없는 것만 더함 ----------
 async function mergeBackup(head, take, test) {
@@ -1986,7 +1998,7 @@ async function mergeBackup(head, take, test) {
   } finally { wait(); }
   await loadDdays();
   await drawCalendar();
-  alert(`합쳤어요. 새로 들어온 일기 ${count.add}개, 내용을 더한 일기 ${count.join}개, 그대로인 일기 ${count.same}개예요.`);
+  say(`합쳤어요. 새로 들어온 일기 ${count.add}개, 내용을 더한 일기 ${count.join}개, 그대로인 일기 ${count.same}개예요.`);
 }
 
 async function readBackup(f) {
@@ -2022,13 +2034,13 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   const dates = head.entries.map(e => e.k).sort();
   const range = dates.length ? `일기 ${dates.length}개 (${longDay(dates[0])} ~ ${longDay(dates[dates.length - 1])})` : '일기 0개';
   const test = v => openData(v, newKey).catch(() => { throw new Error('백업 파일이 손상됐어요. 지금 일기는 그대로 있어요.'); });
-  const how = !meta ? (confirm(`백업 내용: ${range}\n\n불러올까요?`) ? 'swap' : null) : await choose(`백업 내용\n${range}`, [
+  const how = !meta ? (await yes(`백업 내용\n${range}\n\n불러올까요?`, '불러오기') ? 'swap' : null) : await choose(`백업 내용\n${range}`, [
     ...(key ? [['합치기 (추천)', '지금 일기는 그대로 두고, 없는 것만 더해요', 'merge']] : []),
     ['통째로 바꾸기', key ? '지금 일기를 모두 지우고 백업 내용으로 바꿔요' : '지금 일기를 모두 지워요. 합치려면 먼저 비밀번호로 연 다음 설정에서 불러오세요', 'swap', true],
     ['취소', '', null, true]]);
   if (!how) return;
   if (how === 'merge') return mergeBackup(head, take, test);
-  if (meta && !confirm('지금 앱에 있는 일기를 모두 지우고 바꿀까요? 되돌릴 수 없어요.')) return;
+  if (meta && !await yes('지금 앱에 있는 일기를 모두 지우고 바꿀까요?\n되돌릴 수 없어요.', '모두 지우고 바꾸기', true)) return;
   try {
     // 2) 옆에 쌓아두면서 제대로 열리는지 확인
     await saving.catch(() => {});
@@ -2060,7 +2072,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   sel = null;
   $('lock').classList.remove('photo');
   await enter();
-  alert('불러왔어요.');
+  say('불러왔어요.');
 }));
 
 // ---------- 용량 보기 ----------
@@ -2137,7 +2149,7 @@ async function drawTrash() {
     del.textContent = '완전히 삭제';
     del.className = 'sub';
     del.onclick = run(async () => {
-      if (!confirm('완전히 삭제할까요? 되돌릴 수 없어요.')) return;
+      if (!await yes('완전히 삭제할까요?\n되돌릴 수 없어요.', '완전히 삭제', true)) return;
       const now = await readTrash();
       await removeTrash(now.filter(x => x.id === t.id), now);
       await drawTrash();
@@ -2166,7 +2178,7 @@ async function revive(id) {
 $('openTrash').onclick = run(async () => { await drawTrash(); show('trash'); });
 $('closeTrash').onclick = () => show('settings');
 $('emptyTrash').onclick = run(async () => {
-  if (!confirm('휴지통을 모두 비울까요? 되돌릴 수 없어요.')) return;
+  if (!await yes('휴지통을 모두 비울까요?\n되돌릴 수 없어요.', '비우기', true)) return;
   const list = await readTrash();
   await removeTrash(list, list);
   await drawTrash();
@@ -2249,10 +2261,10 @@ function landTurn() {
 $('vClose').onclick = closeViewer;
 $('vPrev').onclick = () => turnTo(-1);
 $('vNext').onclick = () => turnTo(1);
-$('vDel').onclick = () => {
+$('vDel').onclick = async () => {
   landTurn();
   const { id } = vItems[vAt];
-  if (!vDrop(id)) return;
+  if (!await vDrop(id)) return;
   vItems = vItems.filter(m => m.id !== id);
   clearSlides();
   if (!vItems.length) return closeViewer();
@@ -2419,10 +2431,11 @@ document.addEventListener('visibilitychange', async () => {
   if (!key || !hiddenAt || !$('wait').hidden) return;
   if (meta.open || Date.now() - hiddenAt < 300000) {
     if (!$('cal').hidden && !busy) { drawDdays(); await drawCalendar(); }
+    offer();
     return;
   }
   try { if (dirty) await save(); else await saving; location.reload(); }
-  catch { alert('저장하지 못해 잠그지 않았어요. 저장 공간을 확인해주세요.'); }
+  catch { say('저장하지 못해 잠그지 않았어요. 저장 공간을 확인해주세요.'); }
 });
 
 // ---------- 버전 ----------
@@ -2475,6 +2488,8 @@ const VERSIONS = [
   '달력과 미리보기를 따로 떨어진 두 장으로',
   '맞춤법과 문구 다듬기, 날짜 표시 통일',
   '갤럭시 뒤로가기, 검색으로 돌아가기, 백업 저장 안내',
+  '작은 수정은 조용히, 큰 업데이트는 물어보고 적용',
+  '확인하는 창도 앱 색에 맞춤',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
@@ -2483,26 +2498,72 @@ for (const v of [...VERSIONS].reverse()) {
   $('verList').append(li);
 }
 $('openVer').onclick = () => $('verBox').hidden = !$('verBox').hidden;
-let swReg;
+// 작은 수정은 다음에 열 때 조용히 바뀌고, 큰 업데이트는 물어본 다음에만 바뀜.
+// 한 번 거절하면 다시 묻지 않고, 설정의 '업데이트 확인'에서 직접 할 수 있음
+let swReg, asking = false;
+const myVer = VERSIONS.length;
+const verState = async () => { const r = await (await caches.open('state1-diary')).match('state'); return r ? r.json() : {}; };
+function askUpdate(next) {
+  asking = true;
+  choose(`새 업데이트가 있어요\n\n${next.note}\n\n업데이트할까요?`, [
+    ['업데이트', '일기는 그대로 있어요', 'yes'],
+    ['아니요', '나중에 설정 → 업데이트 확인에서 할 수 있어요', 'no', true],
+  ]).then(run(async v => {
+    asking = false;
+    if (v === 'no') { await write(s => s('kv').put(next.big, 'saidno')); return showVer(); }
+    wait('업데이트하는 중…');
+    try {
+      await saving.catch(() => {});
+      await new Promise((ok, no) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = ok;
+        setTimeout(() => no(new Error('업데이트하지 못했어요. 앱을 완전히 껐다가 다시 해주세요. 일기는 그대로 있어요.')), 8000);
+        swReg.active.postMessage('update', [c.port2]);
+      });
+    } catch (err) { wait(); throw err; }
+    location.reload();
+  }));
+}
+// 달력을 보고 있을 때만 물어봄 (일기를 쓰는 중에는 방해하지 않음)
+async function offerBig() {
+  if (!key || !swReg) return;
+  const { next } = await verState();
+  if (!next || next.big <= (await get('kv', 'saidno') || 0)) return;
+  if (asking || busy || drag || $('cal').hidden || ['editor', 'pick', 'ask', 'jump', 'viewer', 'wait'].some(id => !$(id).hidden)) return;
+  askUpdate(next);
+}
+const offer = () => offerBig().catch(() => {});
+async function showVer() {
+  const { use, next } = await verState();
+  $('verMsg').textContent = next ? '새 업데이트가 있어요. 누르면 업데이트할 수 있어요' : use && use.ver > myVer ? '새 버전을 받았어요. 누르면 적용돼요' : '';
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
   swReg = reg;
-  const hadOld = !!navigator.serviceWorker.controller;
-  const watch = w => {
-    if (!w) return;
-    const ready = () => { if (hadOld && w.state === 'activated') $('newVer').hidden = false; };
-    w.addEventListener('statechange', ready);
-    ready();
-  };
+  const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'activated') { offer(); showVer().catch(() => {}); } });
   watch(reg.installing || reg.waiting);
   reg.addEventListener('updatefound', () => watch(reg.installing));
 }).catch(() => {});
-$('newVer').onclick = run(async () => { await saving.catch(() => {}); location.reload(); });
 $('checkVer').onclick = run(async () => {
-  if (!$('newVer').hidden) return location.reload();
+  const ready = async () => {
+    const { use, next } = await verState();
+    if (next) { showVer(); askUpdate(next); return true; }
+    if (use && use.ver > myVer) { location.reload(); return true; }
+  };
+  if (await ready()) return;
   $('verMsg').textContent = '확인 중…';
   try {
     await swReg.update();
-    $('verMsg').textContent = swReg.installing || swReg.waiting ? '새 버전을 받는 중이에요. 잠시 뒤 달력 위에 알려드려요.' : '최신 버전이에요';
+    const w = swReg.installing || swReg.waiting;
+    if (w) {
+      $('verMsg').textContent = '새 버전을 받는 중이에요…';
+      await new Promise(ok => { const see = () => ['activated', 'redundant'].includes(w.state) && ok(); w.addEventListener('statechange', see); see(); setTimeout(ok, 60000); });
+      if (w.state !== 'activated') throw 0;
+      const { next } = await verState();
+      await showVer();
+      if (next && !asking) askUpdate(next);
+      return;
+    }
+    $('verMsg').textContent = '최신 버전이에요';
   } catch { $('verMsg').textContent = '확인하지 못했어요. 인터넷 연결을 확인해주세요.'; }
 });
-init().catch(() => alert('저장소를 열 수 없어요. 개인정보 보호 모드인지 확인해주세요.'));
+init().catch(() => say('저장소를 열 수 없어요. 개인정보 보호 모드인지 확인해주세요.'));

@@ -26,7 +26,6 @@
 </section>
 
 <section id="cal" hidden>
-  <button id="newVer" class="notice" hidden>✨ 새 버전이 도착했어요. 눌러서 적용하기</button>
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
   <div id="topRow"><div id="ddays"></div><button id="today" aria-label="오늘로 가기">오늘</button></div>
@@ -188,7 +187,7 @@
   </div>
 </div>
 <div id="pick" class="cover" hidden>
-  <form>
+  <form role="alertdialog" aria-modal="true" aria-labelledby="pickMsg">
     <p id="pickMsg"></p>
     <div id="pickList"></div>
   </form>
