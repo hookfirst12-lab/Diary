@@ -885,6 +885,7 @@ async function openDay(d, from) {
   drawMedia();
   show('editor');
   $('editor').scrollTop = 0;
+  showMood();
   popEditor(true);
   loadTagBar(d).catch(() => {});
 }
@@ -923,14 +924,30 @@ function moodButton(face, act) {
 function drawMoods() {
   // 지금은 뺀 기분이라도 그날 골라둔 것이면 보여줌
   const list = mood && !MOODS.includes(mood) ? [...MOODS, mood] : MOODS;
+  const at = $('moods').scrollLeft; // 골라도 밀어둔 자리가 그대로 있게
   $('moods').textContent = '';
-  $('moods').style.setProperty('--n', list.length <= 6 ? Math.max(4, list.length) : list.length <= 8 ? 4 : 5);
+  $('moods').classList.toggle('many', list.length > 5);
   for (const face of list) {
     const b = moodButton(face, () => { mood = mood === face ? '' : face; drawMoods(); changed(); });
     if (face === mood) b.className = 'on';
     b.setAttribute('aria-pressed', face === mood);
     $('moods').append(b);
   }
+  $('moods').scrollLeft = at;
+  moodEdges();
+}
+// 옆에 더 있는 쪽 끝을 흐리게
+function moodEdges() {
+  const m = $('moods');
+  m.classList.toggle('left', m.scrollLeft > 6);
+  m.classList.toggle('right', m.scrollLeft < m.scrollWidth - m.clientWidth - 6);
+}
+$('moods').addEventListener('scroll', moodEdges, { passive: true });
+// 일기를 열 때 그날 고른 기분이 보이는 자리로
+function showMood() {
+  const m = $('moods'), on = m.querySelector('.on');
+  m.scrollLeft = on ? on.offsetLeft - m.offsetLeft - (m.clientWidth - on.offsetWidth) / 2 : 0;
+  moodEdges();
 }
 async function loadMoods() {
   const v = await get('kv', 'moods');
@@ -1918,6 +1935,7 @@ const VERSIONS = [
   '잡은 위치에 따라 말리는 종이와 종이 질감',
   '공휴일 이름 표시, 빨간 날은 골라도 빨갛게',
   '어두운 화면, 기분 이모지 고르기, 일기가 많아도 빠르게',
+  '기분을 한 줄로 밀어서 고르기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

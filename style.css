@@ -275,7 +275,14 @@ body{overflow-x:clip}
 .days .pic .hname~.mface{top:min(calc(100% - 18px),79px)}
 
 /* ===== 기분 ===== */
-#moods{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:8px}
+/* 한 줄로 두고 옆으로 밀어서 고름. 6개부터는 마지막 칸이 반쯤 보여서 더 있다는 걸 알 수 있음 */
+#moods{display:flex;justify-content:flex-start;gap:8px;margin:0 -16px;padding:2px 16px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding:0 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#moods::-webkit-scrollbar{display:none}
+#moods button{scroll-snap-align:start}
+#moods.many button{flex:0 0 calc((100% - 40px)/5.5)}
+#moods.right{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+#moods.left{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 44px),transparent)}
+#moods.left.right{-webkit-mask-image:linear-gradient(90deg,transparent,#000 44px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 44px,#000 calc(100% - 44px),transparent)}
 #moods button{line-height:1.2;min-width:0;color:var(--tx)}
 #moods button.on{color:var(--on-accent,#222)}
 #moods small{display:block;font-size:11px;line-height:14px;white-space:nowrap}
