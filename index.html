@@ -31,8 +31,8 @@
   <div id="topRow"><div id="ddays"></div><button id="today" aria-label="오늘로 가기">오늘</button></div>
   <div id="stage"><div class="card">
   <header>
-    <button id="prev" aria-label="이전 달">‹</button>
     <h2><button id="month" aria-label="연도와 달 고르기"></button></h2>
+    <button id="prev" aria-label="이전 달">‹</button>
     <button id="next" aria-label="다음 달">›</button>
     <button id="openSearch" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
     <button id="openSet" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg></button>
@@ -85,13 +85,12 @@
 
 <section id="settings" hidden>
   <header><button id="closeSet">닫기</button><h2>설정</h2><span></span></header>
-
-  <h3>꾸미기</h3>
+  <div class="sec" id="sec0"><h3>꾸미기</h3>
   <div class="group">
     <div class="bgrow"><span>배경</span><label class="mini strong">내 사진 고르기<input id="bgFile" type="file" accept="image/*" hidden></label><div id="bgList"></div></div>
     <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정 따라</option></select></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
-    <div class="row"><label for="accent">버튼·날짜 색</label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
+    <div class="row"><label for="accent">앱 색<small>버튼, 날짜, 상자, 줄이 함께 바뀌어요</small></label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
     <button id="openFont" class="row go"><span>글꼴<small id="fontNow"></small></span></button>
     <div id="fontBox" class="inner" hidden>
       <div id="fontList"></div>
@@ -99,8 +98,8 @@
     </div>
     <div class="row"><label for="size">글자 크기</label><select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></div>
   </div>
-
-  <h3>기록</h3>
+  </div>
+  <div class="sec" id="sec1"><h3>기록</h3>
   <div class="group">
     <button id="openDday" class="row go">기념일</button>
     <div id="ddayBox" class="inner" hidden>
@@ -126,8 +125,8 @@
     <button id="openGallery" class="row go">사진 모아보기</button>
     <button id="openTrash" class="row go">휴지통</button>
   </div>
-
-  <h3>잠금</h3>
+  </div>
+  <div class="sec" id="sec2"><h3>잠금</h3>
   <div class="group">
     <label class="row switch"><span>비밀번호 사용<small id="pwHint"></small></span><input id="togglePw" type="checkbox"><i></i></label>
     <button id="openPw" class="row go">비밀번호 변경</button>
@@ -139,8 +138,8 @@
     </div>
     <button id="lockNow" class="row go">지금 잠그기</button>
   </div>
-
-  <h3>백업</h3>
+  </div>
+  <div class="sec" id="sec3"><h3>백업</h3>
   <div class="group">
     <button id="backup" class="row go">백업 파일 만들기</button>
     <div class="inner" id="shareBox"><button id="share" hidden></button></div>
@@ -148,20 +147,21 @@
     <button id="exportText" class="row go"><span>글만 텍스트 파일로 내보내기<small>앱 없이도 읽을 수 있어요</small></span></button>
   </div>
   <p id="keep"></p>
-
-  <h3>저장 공간</h3>
+  </div>
+  <div class="sec" id="sec4"><h3>저장 공간</h3>
   <div class="group">
     <button id="openSpace" class="row go"><span>용량 보기<small>사진과 영상이 얼마나 차지하는지 재요</small></span></button>
     <div id="spaceBox" class="inner" hidden></div>
   </div>
-
-  <h3>앱 정보</h3>
+  </div>
+  <div class="sec" id="sec5"><h3>앱 정보</h3>
   <div class="group">
     <button id="openVer" class="row go"><span>버전 <b id="verNow"></b></span></button>
     <div id="verBox" class="inner" hidden><ol id="verList" reversed></ol></div>
     <button id="checkVer" class="row go"><span>업데이트 확인<small id="verMsg"></small></span></button>
     <button id="openLic" class="row go">글꼴 저작권</button>
     <pre id="licBox" class="inner" hidden></pre>
+  </div>
   </div>
 </section>
 <div id="viewer" hidden>

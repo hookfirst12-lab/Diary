@@ -433,7 +433,8 @@ function drawSheet(src) {
     g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
     g.closePath();
   };
-  round(0, 0, W, H, 16);
+  // 위쪽 모서리만 둥근 종이
+  g.beginPath(); g.moveTo(0, H); g.lineTo(0, 22); g.arcTo(0, 0, 22, 0, 22); g.lineTo(W - 22, 0); g.arcTo(W, 0, W, 22, 22); g.lineTo(W, H); g.closePath();
   g.clip();
   // 바탕: 지금 보이는 배경과 똑같이 그려서 넘기기 시작할 때 티가 안 나게 함
   g.fillStyle = dark ? '#7b858d' : '#fff';
@@ -444,25 +445,22 @@ function drawSheet(src) {
     g.drawImage(bgPic, (bw - iw) / 2 - box.left, (bh - ih) / 2 - box.top, iw, ih);
   }
   if (isDark()) { g.fillStyle = 'rgba(10,15,20,.74)'; g.fillRect(0, 0, W, H); }
-  g.fillStyle = dark ? 'rgba(0,0,0,.5)' : 'rgba(255,254,250,.7)';
+  g.fillStyle = getComputedStyle(card).backgroundColor;
   g.fillRect(0, 0, W, H);
   const clear = v => !v || v === 'transparent' || /,\s*0\)$/.test(v);
   const range = document.createRange();
-  const visit = el => {
-    const cs = getComputedStyle(el), r = el.getBoundingClientRect(), x = r.left - base.left, y = r.top - base.top;
+  const visit = (el, up) => {
+    const cs = getComputedStyle(el), see = el === src ? 1 : up * Number(cs.opacity), r = el.getBoundingClientRect(), x = r.left - base.left, y = r.top - base.top;
     if (cs.display === 'none') return;
+    g.globalAlpha = see;
     if (el !== src) {
       const oval = cs.borderTopLeftRadius.includes('%');
       const shape = d => { if (oval) { g.beginPath(); g.ellipse(x + r.width / 2, y + r.height / 2, r.width / 2 - d, r.height / 2 - d, 0, 0, 7); } else round(x + d, y + d, r.width - 2 * d, r.height - 2 * d, parseFloat(cs.borderTopLeftRadius) || 0); };
       if (el.tagName === 'IMG') {
         if (!el.naturalWidth) return;
         g.save();
-        g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 3 * dpr; g.shadowOffsetY = dpr;
-        g.fillStyle = '#fff'; shape(0); g.fill();
-        g.restore();
-        g.save();
-        round(x + 2, y + 2, r.width - 4, r.height - 4, 3); g.clip();
-        const side = Math.max(r.width, r.height) - 4;
+        round(x, y, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0); g.clip();
+        const side = Math.max(r.width, r.height);
         g.drawImage(el, x + r.width / 2 - side / 2, y + r.height / 2 - side / 2, side, side);
         g.restore();
         return;
@@ -488,10 +486,10 @@ function drawSheet(src) {
     // 띄워 놓은 것(이모지, 이름표)은 화면처럼 맨 위에 그림
     const kids = [...el.childNodes], floats = kids.filter(x => x.nodeType === 1 && x.className !== 'days' && getComputedStyle(x).position === 'absolute');
     for (const kid of [...kids.filter(x => !floats.includes(x)), ...floats]) {
-      if (kid.nodeType === 1) { visit(kid); continue; }
+      if (kid.nodeType === 1) { visit(kid, see); g.globalAlpha = see; continue; }
       if (kid.nodeType !== 3 || !kid.data.trim()) continue;
       range.selectNodeContents(kid);
-      const t = range.getBoundingClientRect(), tag = el.classList.contains('dtag');
+      const t = range.getBoundingClientRect(), tag = el.classList.contains('dtag') && r.width < range.getBoundingClientRect().width;
       g.save();
       if (tag) { g.beginPath(); g.rect(x + 3, y, r.width - 6, r.height); g.clip(); }
       g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -499,15 +497,16 @@ function drawSheet(src) {
       const m = g.measureText(kid.data), up = m.fontBoundingBoxAscent || parseFloat(cs.fontSize) * 0.88, down = m.fontBoundingBoxDescent || parseFloat(cs.fontSize) * 0.24;
       const left = Math.max(t.left - base.left, tag ? x + 3 : -1e4), at = t.top - base.top + (t.height - up - down) / 2 + up;
       g.fillText(kid.data.trim(), left, at);
+      if (cs.textDecorationLine.includes('underline')) g.fillRect(left, at + 4, m.width, 2);
       if (el.parentElement && el.parentElement.tagName === 'H2') { // 월 이름 옆 꺾쇠
         g.translate(t.right - base.left + 11.5, at - 7.5); g.rotate(Math.PI / 4);
-        g.globalAlpha = 0.6; g.strokeStyle = cs.color; g.lineWidth = 2;
+        g.globalAlpha = 0.6 * see; g.strokeStyle = cs.color; g.lineWidth = 2;
         g.beginPath(); g.moveTo(2.5, -3.5); g.lineTo(2.5, 2.5); g.lineTo(-3.5, 2.5); g.stroke();
       }
       g.restore();
     }
   };
-  visit(src);
+  visit(src, 1);
   return cv;
 }
 
@@ -567,8 +566,8 @@ const SHADE_F = PAGE + `
 varying vec2 p; uniform float power;
 void main() {
   float u = max(along(p) - R, 0.0);
-  vec2 q = abs(p - size * 0.5) - size * 0.5 + 16.0;
-  float inside = 1.0 - smoothstep(-0.5, 0.5, length(max(q, 0.0)) - 16.0);
+  vec2 q = abs(p - size * 0.5) - size * 0.5 + 22.0;
+  float inside = p.y > 40.0 ? 1.0 : 1.0 - smoothstep(-0.5, 0.5, length(max(q, 0.0)) - 22.0);
   float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; // 그늘에 띠가 안 생기게
   float dark = 0.30 * exp(-u / (R * 0.45 + 6.0)) + 0.12 * exp(-u / (R * 2.2 + 20.0));
   gl_FragColor = vec4(vec3(0.07, 0.15, 0.22), 1.0) * inside * max(0.0, power * dark + dither * 0.006 * power);
@@ -885,6 +884,7 @@ async function openDay(d, from) {
   resetUndo(e.text);
   drawMedia();
   show('editor');
+  fitLines();
   $('editor').scrollTop = 0;
   showMood();
   popEditor(true);
@@ -1091,6 +1091,7 @@ async function applyBg() {
   const bg = await get('kv', 'bg'), preset = await get('kv', 'preset');
   const buf = bg ? await openData(bg) : null;
   paintBg(preset ? null : buf, preset);
+  $('cal').classList.toggle('photo', !preset && !!buf);
   // 잠금 화면은 비밀번호를 넣기 전이라 암호를 풀 수 없어서, 배경 사진만 암호화하지 않은 복사본을 따로 둠
   if (buf && !preset && !await get('kv', 'lockbg')) await write(s => s('kv').put(buf, 'lockbg'));
   // 설정 화면의 배경 목록
@@ -1111,7 +1112,7 @@ async function applyBg() {
     $('bgList').append(b);
   }
 }
-$('remind').onclick = () => $('openSet').click();
+$('remind').onclick = () => { $('openSet').click(); $('sec3').scrollIntoView(); };
 
 // ---------- 글자색 ----------
 const sysDark = matchMedia('(prefers-color-scheme: dark)');
@@ -1121,6 +1122,7 @@ async function applyTheme() {
   document.documentElement.dataset.theme = t === 'dark' || (t === 'auto' && sysDark.matches) ? 'dark' : 'light';
   $('theme').value = t;
   await applyInk();
+  await applyAccent();
 }
 $('theme').onchange = run(async () => { const t = $('theme').value; await write(s => s('kv').put(t, 'theme')); await applyTheme(); });
 sysDark.addEventListener('change', () => applyTheme().catch(() => {}));
@@ -1146,6 +1148,30 @@ async function applyAccent() {
   // 밝은 강조색 위에는 검은 글씨
   root.setProperty('--on-accent', r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#222222' : '#ffffff');
   $('accent').value = c;
+  tint([r, g, b], root);
+}
+// 고른 색 하나에서 상자, 줄, 테두리, 글씨 링크 색을 모두 만들어 앱 전체가 한 계열이 되게 함
+function tint(rgb, root) {
+  const [r, g, b] = rgb.map(v => v / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, L = (hi + lo) / 2;
+  const h = !d ? 0 : 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  const s = d ? d / (1 - Math.abs(2 * L - 1)) : 0;
+  const mix = (sat, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12, a = sat * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); });
+  const lum = c => c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+  const gap = (a, z) => { const [x, y] = [lum(a), lum(z)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  // 바탕과 충분히 차이 날 때까지 진하게(밝게) 해서 글씨가 늘 읽히게 함
+  const read = (sat, l, step, on, min) => { let c = mix(sat, l); while (gap(c, on) < min && l > .05 && l < .95) c = mix(sat, l += step); return c; };
+  const dark = isDark(), put = (k, c, a) => root.setProperty(k, a ? `rgba(${c},${a})` : `rgb(${c})`), S = max => Math.min(s, max);
+  const soft = dark ? mix(S(.08), .225) : mix(S(.38), .95), night = mix(S(.18), .225);
+  put('--soft', soft);
+  put('--bd', dark ? mix(S(.09), .3) : mix(S(.32), .875));
+  put('--line', dark ? mix(S(.3), .7) : mix(S(.34), .57), dark ? .2 : .28);
+  put('--line2', dark ? mix(S(.3), .7) : mix(S(.34), .57), .17);
+  put('--mu', dark ? read(S(.18), .69, .02, soft, 5) : read(S(.14), .41, -.02, soft, 4.8));
+  put('--pale', read(S(.65), .76, .02, night, 6));
+  put('--link', dark ? read(S(.65), .76, .02, soft, 6) : read(S(.54), .36, -.02, soft, 5.5));
+  for (const [k, l, x] of [['--sf', .175, .08], ['--sh', .118, .09]]) {
+    if (!dark) root.removeProperty(k); else root.setProperty(k, k === '--sh' ? mix(S(x), l).join() : `rgb(${mix(S(x), l)})`);
+  }
 }
 $('accent').onchange = run(async () => { const c = $('accent').value; await write(s => s('kv').put(c, 'accent')); await applyAccent(); });
 $('accentClear').onclick = run(async () => { await write(s => s('kv').delete('accent')); await applyAccent(); });
@@ -1198,6 +1224,18 @@ $('openLic').onclick = run(async () => {
   box.hidden = !box.hidden;
   if (!box.hidden && !box.textContent) box.textContent = await (await fetch('font-license.txt')).text();
 });
+// 아이폰 커서는 '윗줄 글자 아래끝 ~ 이 줄 글자 아래끝'이라, 공책 줄을 글자 아래끝에 맞춰야 커서가 줄을 넘지 않음
+function fitLines() {
+  const cs = getComputedStyle($('text')), box = document.createElement('div'), ch = document.createElement('span');
+  Object.assign(box.style, { position: 'absolute', top: 0, left: 0, visibility: 'hidden', fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, lineHeight: cs.lineHeight });
+  ch.textContent = 'x';
+  box.append(ch);
+  document.body.append(box);
+  const gap = Math.floor(box.getBoundingClientRect().bottom - ch.getBoundingClientRect().bottom);
+  box.remove();
+  $('text').style.backgroundPositionY = -Math.max(-4, Math.min(8, gap)) + 'px';
+}
+document.fonts.addEventListener('loadingdone', fitLines);
 async function applyFont() {
   const font = await get('kv', 'font') || '', size = await get('kv', 'size') || '16';
   const root = document.documentElement.style;
@@ -1213,6 +1251,7 @@ async function applyFont() {
   $('fontNow').textContent = mine ? mine[1] : font ? '명조' : '기본 (고딕)';
   $('fontMsg').textContent = '';
   $('size').value = size;
+  fitLines();
 }
 $('size').onchange = run(async () => {
   const v = $('size').value;
@@ -1544,6 +1583,7 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
+// 설정 묶음은 하나를 펴면 나머지는 접힘
 $('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 // 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
@@ -2115,6 +2155,12 @@ const VERSIONS = [
   '기분을 한 줄로 밀어서 고르기',
   '글꼴 8가지 추가',
   '백업 합치기, 용량 보기',
+  '화면을 깔끔하게 정리',
+  '달력과 미리보기에 연한 줄, 연·월 고르는 창을 간결하게',
+  '설정을 접지 않고 한 화면에',
+  '일기 쓸 때 커서가 줄을 넘지 않게',
+  '설정을 분류별 상자로 나눔',
+  '버튼·날짜 색을 고르면 앱 전체 색이 함께 바뀜',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
