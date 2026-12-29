@@ -423,3 +423,5 @@ section>header>#save{background:var(--accent,#9ccbe8);color:var(--on-accent,#222
 #vCount{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 30px);color:#fff;font:600 15px/44px var(--title);text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
 #viewer>#vDel{top:calc(env(safe-area-inset-top) + 30px);left:14px;font-size:15px}
 @media (pointer:coarse){#vPrev,#vNext{display:none}}
+section>header>#emptyTrash{color:#c23a2a}
+:root[data-theme=dark] section>header>#emptyTrash{color:#ff9d90}

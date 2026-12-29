@@ -2332,6 +2332,7 @@ const VERSIONS = [
   'Face ID나 지문으로 열기',
   '제목과 날짜 글씨체를 하나로',
   '일기 사진을 작게 모아 보고, 크게 볼 때 밀어서 넘기기',
+  '휴지통 비우기를 위쪽으로',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
