@@ -180,7 +180,7 @@ async function fillThumbs(todo) {
     const thumb = await makeThumb(new Blob([await openData(rec)], { type: photo.type }));
     while (busy) await new Promise(ok => setTimeout(ok, 200));
     if (turn !== thumbTurn) return;
-    if (!thumb) { b.classList.toggle('has', !b.dataset.mood); continue; }
+    if (!thumb) { if (!b.dataset.mood) { b.classList.add('has'); mark(b, 'dot', ''); } continue; }
     addThumb(b, thumb);
     await (saving = saving.catch(() => {}).then(async () => {
       const e = await readEntry(d), x = e.media.find(m => m.id === photo.id);
@@ -257,6 +257,7 @@ function firstDay(y, m) {
 }
 // 한 달치 칸 만들기 (달력과 넘어가는 종이가 함께 씀)
 let lastTap2 = { at: 0 };
+function mark(b, cls, text) { const x = document.createElement('i'); x.className = cls; x.textContent = text; b.append(x); }
 async function monthCells(y, m, todo) {
   const cells = [], blank = () => cells.push(document.createElement('span')), pick = firstDay(y, m), jobs = [];
   for (let i = 0; i < new Date(y, m, 1).getDay(); i++) blank();
@@ -271,7 +272,7 @@ async function monthCells(y, m, todo) {
     if (hol) b.setAttribute('aria-label', `${md(d)} ${hol}`);
     if (d === ymd(new Date())) b.classList.add('today');
     if (d === pick) b.classList.add('sel');
-    if (special(d).length) b.classList.add('heart');
+    if (special(d).length) { b.classList.add('heart'); mark(b, 'hrt', '❤️'); }
     const names = ddays.filter(x => x.date === d).map(x => x.name);
     if (names.length) {
       const t = document.createElement('small');
@@ -296,8 +297,8 @@ async function monthCells(y, m, todo) {
     for (const [d, b] of jobs) {
       if (!has.has(d)) continue;
       const e = await readEntry(d), photo = e.media.find(x => x.type.startsWith('image'));
-      if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; }
-      else if (!photo) b.classList.add('has');
+      if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; mark(b, 'mface', e.mood); }
+      else if (!photo) { b.classList.add('has'); mark(b, 'dot', ''); }
       if (photo && photo.thumb) addThumb(b, photo.thumb);
       else if (photo && todo) todo.push([d, photo, b]);
     }
@@ -358,11 +359,11 @@ async function select(d) {
 }
 $('preview').onclick = run(() => openDay(sel, $('preview')));
 
-// ---------- 달력을 옆으로 밀어서 달 넘기기 (종이가 넘어가는 모양) ----------
+// ---------- 달력을 옆으로 밀어서 달 넘기기 (종이가 말리며 넘어가는 모양) ----------
 const card = $('days').closest('.card'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const pause = ms => new Promise(ok => setTimeout(ok, ms));
 let drag = null, swipedAt = 0;
-const stage = $('stage'), STRIPS = 12;
+const stage = $('stage');
 let hurry = false;
 
 // 옆 달의 달력 한 장을 미리 만들어 둠 (밀자마자 바로 보이게)
@@ -383,125 +384,301 @@ function sheetOf(n) {
   })().catch(() => {});
   return sheet;
 }
-const prepare = () => { if (!calm.matches) near = { 1: sheetOf(1), '-1': sheetOf(-1) }; };
+const prepare = () => { if (!calm.matches) graphics(), near = { 1: sheetOf(1), '-1': sheetOf(-1) }; };
 
-// 달력 한 장(src)을 세로 조각으로 나눠 휘어지는 종이로 만듦
-function makePaper(src) {
-  const W = card.clientWidth, H = card.clientHeight, cuts = Array.from({ length: STRIPS + 1 }, (_, i) => Math.round(i * W / STRIPS)), box = card.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-  const base = src.getBoundingClientRect(), dark = $('cal').classList.contains('light');
-  const imgs = [...src.querySelectorAll('img')].map(x => ({ x, r: x.getBoundingClientRect() }));
-  const strips = [];
-  let into = stage;
-  for (let i = 0; i < STRIPS; i++) {
-    const s = document.createElement('div'), face = document.createElement('div'), back = document.createElement('div');
-    const x0 = cuts[i], w = cuts[i + 1] - x0, wide = w + (i < STRIPS - 1 ? 1 : 0); // 틈이 안 보이게 1픽셀 겹침
-    s.className = 'strip'; face.className = 'face'; back.className = 'back';
-    s.style.width = w + 'px';
-    if (i) s.style.left = x0 - cuts[i - 1] + 'px';
-    face.style.width = back.style.width = wide + 'px';
-    // 종이 바탕: 지금 보이는 배경을 똑같이 그려서 넘기기 시작할 때 티가 안 나게 함
-    const paper = document.createElement('canvas'), g = paper.getContext('2d');
-    paper.width = Math.round(wide * dpr);
-    paper.height = Math.round(H * dpr);
-    g.scale(dpr, dpr);
-    g.fillStyle = dark ? '#7b858d' : '#fff';
-    g.fillRect(0, 0, wide, H);
-    if (bgPic && bgPic.complete && bgPic.naturalWidth) {
-      const bw = $('bg').clientWidth, bh = $('bg').clientHeight, k = Math.max(bw / bgPic.naturalWidth, bh / bgPic.naturalHeight);
-      const iw = bgPic.naturalWidth * k, ih = bgPic.naturalHeight * k;
-      g.drawImage(bgPic, (bw - iw) / 2 - box.left - x0, (bh - ih) / 2 - box.top, iw, ih);
-    }
-    g.fillStyle = dark ? 'rgba(0,0,0,.5)' : 'rgba(255,254,250,.7)';
-    g.fillRect(0, 0, wide, H);
-    // 글자와 사진
-    const copy = src.cloneNode(true);
-    copy.removeAttribute('id');
-    copy.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
-    copy.classList.remove('turning');
-    Object.assign(copy.style, { visibility: 'visible', width: W + 'px', height: H + 'px', left: -x0 + 'px' });
-    [...copy.querySelectorAll('img')].forEach((x, k) => {
-      const { x: from, r } = imgs[k], left = r.left - base.left;
-      if (left + r.width < x0 - 2 || left > x0 + w + 2 || !from.naturalWidth) return x.remove();
-      const pic = document.createElement('canvas');
-      pic.width = pic.height = 88;
-      pic.getContext('2d').drawImage(from, 0, 0, 88, 88);
-      pic.className = x.className;
-      x.replaceWith(pic);
-    });
-    // 왼쪽·오른쪽 가장자리 그늘을 따로 둬서 조각 사이가 매끄럽게 이어짐
-    const dim = cls => { const x = document.createElement('div'); x.className = cls; return x; };
-    const L = dim('dark'), R = dim('dark r'), BL = dim('dark r'), BR = dim('dark');
-    face.append(paper, copy, L, R);
-    back.append(BL, BR);
-    s.append(face, back);
-    into.append(s);
-    into = s;
-    strips.push({ s, L, R, BL, BR, w });
+// ----- 달력 한 장(src)을 그림으로 옮겨 그리기: 종이 표면에 붙일 그림 -----
+function drawSheet(src) {
+  const base = src.getBoundingClientRect(), W = card.clientWidth, H = card.clientHeight, box = card.getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1);
+  const dark = $('cal').classList.contains('light'), cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  g.scale(dpr, dpr);
+  const round = (x, y, w, h, r) => {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  };
+  round(0, 0, W, H, 16);
+  g.clip();
+  // 바탕: 지금 보이는 배경과 똑같이 그려서 넘기기 시작할 때 티가 안 나게 함
+  g.fillStyle = dark ? '#7b858d' : '#fff';
+  g.fillRect(0, 0, W, H);
+  if (bgPic && bgPic.complete && bgPic.naturalWidth) {
+    const bw = $('bg').clientWidth, bh = $('bg').clientHeight, k = Math.max(bw / bgPic.naturalWidth, bh / bgPic.naturalHeight);
+    const iw = bgPic.naturalWidth * k, ih = bgPic.naturalHeight * k;
+    g.drawImage(bgPic, (bw - iw) / 2 - box.left, (bh - ih) / 2 - box.top, iw, ih);
   }
-  return strips;
+  g.fillStyle = dark ? 'rgba(0,0,0,.5)' : 'rgba(255,254,250,.7)';
+  g.fillRect(0, 0, W, H);
+  const clear = v => !v || v === 'transparent' || /,\s*0\)$/.test(v);
+  const range = document.createRange();
+  const visit = el => {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect(), x = r.left - base.left, y = r.top - base.top;
+    if (cs.display === 'none') return;
+    if (el !== src) {
+      const oval = cs.borderTopLeftRadius.includes('%');
+      const shape = d => { if (oval) { g.beginPath(); g.ellipse(x + r.width / 2, y + r.height / 2, r.width / 2 - d, r.height / 2 - d, 0, 0, 7); } else round(x + d, y + d, r.width - 2 * d, r.height - 2 * d, parseFloat(cs.borderTopLeftRadius) || 0); };
+      if (el.tagName === 'IMG') {
+        if (!el.naturalWidth) return;
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 3 * dpr; g.shadowOffsetY = dpr;
+        g.fillStyle = '#fff'; shape(0); g.fill();
+        g.restore();
+        g.save();
+        round(x + 2, y + 2, r.width - 4, r.height - 4, 3); g.clip();
+        const side = Math.max(r.width, r.height) - 4;
+        g.drawImage(el, x + r.width / 2 - side / 2, y + r.height / 2 - side / 2, side, side);
+        g.restore();
+        return;
+      }
+      if (el.tagName.toLowerCase() === 'svg') {
+        g.save();
+        g.translate(x, y); g.scale(r.width / 24, r.height / 24);
+        g.strokeStyle = cs.color; g.lineWidth = 2; g.lineCap = 'round';
+        for (const p of el.children) {
+          const v = n => Number(p.getAttribute(n));
+          if (p.tagName === 'circle') { g.beginPath(); g.arc(v('cx'), v('cy'), v('r'), 0, 7); g.stroke(); }
+          else g.stroke(new Path2D(p.getAttribute('d')));
+        }
+        g.restore();
+        return;
+      }
+      if (!clear(cs.backgroundColor)) { g.fillStyle = cs.backgroundColor; shape(0); g.fill(); }
+      const ring = /inset/.test(cs.boxShadow) && cs.boxShadow.match(/rgba?\([^)]*\)/);
+      if (ring) { g.strokeStyle = ring[0]; g.lineWidth = 2; shape(1); g.stroke(); }
+      const line = parseFloat(cs.borderTopWidth);
+      if (line && cs.borderTopStyle !== 'none') { g.fillStyle = cs.borderTopColor; g.fillRect(x, y, r.width, line); }
+    }
+    // 띄워 놓은 것(이모지, 이름표)은 화면처럼 맨 위에 그림
+    const kids = [...el.childNodes], floats = kids.filter(x => x.nodeType === 1 && x.className !== 'days' && getComputedStyle(x).position === 'absolute');
+    for (const kid of [...kids.filter(x => !floats.includes(x)), ...floats]) {
+      if (kid.nodeType === 1) { visit(kid); continue; }
+      if (kid.nodeType !== 3 || !kid.data.trim()) continue;
+      range.selectNodeContents(kid);
+      const t = range.getBoundingClientRect(), tag = el.classList.contains('dtag');
+      g.save();
+      if (tag) { g.beginPath(); g.rect(x + 3, y, r.width - 6, r.height); g.clip(); }
+      g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      g.fillStyle = cs.color;
+      const m = g.measureText(kid.data), up = m.fontBoundingBoxAscent || parseFloat(cs.fontSize) * 0.88, down = m.fontBoundingBoxDescent || parseFloat(cs.fontSize) * 0.24;
+      const left = Math.max(t.left - base.left, tag ? x + 3 : -1e4), at = t.top - base.top + (t.height - up - down) / 2 + up;
+      g.fillText(kid.data.trim(), left, at);
+      if (el.parentElement && el.parentElement.tagName === 'H2') { // 월 이름 옆 꺾쇠
+        g.translate(t.right - base.left + 11.5, at - 7.5); g.rotate(Math.PI / 4);
+        g.globalAlpha = 0.6; g.strokeStyle = cs.color; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(2.5, -3.5); g.lineTo(2.5, 2.5); g.lineTo(-3.5, 2.5); g.stroke();
+      }
+      g.restore();
+    }
+  };
+  visit(src);
+  return cv;
 }
-// t: 0은 평평하게 덮인 상태, 1은 왼쪽으로 완전히 넘어간 상태
-// 손이 닿은 바깥쪽이 먼저 들리고, 묶인 왼쪽은 나중에 따라감. 조각마다 누적 각도를 돌려줌
-function angles(t) {
-  const edge = 178 * Math.pow(t, 0.72), root = 178 * Math.pow(t, 1.9);
-  return Array.from({ length: STRIPS }, (_, i) => root + (edge - root) * i / (STRIPS - 1));
+
+// ----- 종이 그래픽(WebGL): 원통에 감기듯 말리는 종이 -----
+// 접히는 선(f)을 지난 부분은 반지름 R인 원통을 타고 말려 올라갔다가 뒤집혀 덮임. 선의 기울기(phi)는 잡은 높이에 따라 달라짐
+const PAGE = `
+precision highp float;
+uniform vec2 size, n; uniform float f, R, yg;
+const float PI = 3.14159265;
+float along(vec2 p) { return dot(p - vec2(f, yg), n); }`;
+const VERT = PAGE + `
+attribute vec2 a; uniform vec2 card, view; varying vec2 p;
+void main() {
+  p = a * size;
+  float s = along(p), m = s, z = 0.0;
+  if (s > 0.0) { if (s < PI * R) { m = R * sin(s / R); z = R * (1.0 - cos(s / R)); } else { m = PI * R - s; z = 2.0 * R; } }
+  vec2 q = p + n * (m - s) + card, c = view * 0.5;
+  q = c + (q - c) * (1.0 + z / 1700.0);
+  gl_Position = vec4(q.x / view.x * 2.0 - 1.0, 1.0 - q.y / view.y * 2.0, -z / 1000.0, 1.0);
+}`;
+const FRAG = PAGE + `
+varying vec2 p; uniform sampler2D pic; uniform vec3 back; uniform float grain;
+float h(vec2 v) { v = fract(v * vec2(123.34, 345.45)); v += dot(v, v + 34.345); return fract(v.x * v.y); }
+float noise(vec2 v) { vec2 i = floor(v), u = fract(v); u = u * u * (3.0 - 2.0 * u);
+  return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y); }
+void main() {
+  vec4 t = texture2D(pic, p / size);
+  if (t.a < 0.02) discard;
+  float s = along(p), th = clamp(s / R, 0.0, PI);
+  // 종이 결: 고운 알갱이 + 길쭉한 섬유 + 넓은 얼룩
+  float g = (noise(p * 1.3) - 0.5) * 0.045 + (noise(vec2(p.x * 0.33 + p.y * 0.12, p.y * 0.62 - p.x * 0.1)) - 0.5) * 0.032 + (noise(vec2(p.y * 0.3 + 40.0, p.x * 0.55)) - 0.5) * 0.022 + (noise(p * 0.035) - 0.5) * 0.035;
+  float curl = sin(th);
+  vec3 c;
+  if (th < PI * 0.5) {
+    c = t.rgb / t.a;
+    float lit = 1.0 - 0.34 * curl * curl + 0.03 * sin(clamp(s / R, 0.0, 0.7) * 4.4);
+    if (s <= 0.0) { // 뒤집혀 덮인 종이가 아래에 드리우는 그늘
+      vec2 o = p + n * (PI * R - 2.0 * s), d = max(max(-o, o - size), 0.0);
+      lit -= 0.26 * exp(-length(d) / 16.0) * grain;
+    }
+    c = c * lit * (1.0 + g * grain * (0.5 + curl));
+  } else {
+    // 뒷면: 앞면 글자가 살짝 비침
+    c = mix(back, t.rgb / t.a, 0.09);
+    float k = (th - PI * 0.5) / (PI * 0.5);
+    float lit = mix(0.74, 1.0, smoothstep(0.0, 0.75, k)) + 0.05 * exp(-pow((k - 0.62) / 0.16, 2.0)) - 0.05 * smoothstep(0.7, 1.0, k);
+    lit += 0.02 * sin(p.y * 0.013 + p.x * 0.02) * smoothstep(0.5, 1.0, k);
+    c = c * lit * (1.0 + g * 1.25);
+    vec2 e = min(p, size - p);
+    c *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 1.6, min(e.x, e.y))); // 종이 두께
+  }
+  gl_FragColor = vec4(min(c, 1.0) * t.a, t.a);
+}`;
+const SHADE_V = `attribute vec2 a; uniform vec2 card, view, size; varying vec2 p;
+void main() { p = a * size; vec2 q = p + card; gl_Position = vec4(q.x / view.x * 2.0 - 1.0, 1.0 - q.y / view.y * 2.0, 0.5, 1.0); }`;
+const SHADE_F = PAGE + `
+varying vec2 p; uniform float power;
+void main() {
+  float u = max(along(p) - R, 0.0);
+  vec2 q = abs(p - size * 0.5) - size * 0.5 + 16.0;
+  float inside = 1.0 - smoothstep(-0.5, 0.5, length(max(q, 0.0)) - 16.0);
+  float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; // 그늘에 띠가 안 생기게
+  float dark = 0.30 * exp(-u / (R * 0.45 + 6.0)) + 0.12 * exp(-u / (R * 2.2 + 20.0));
+  gl_FragColor = vec4(vec3(0.07, 0.15, 0.22), 1.0) * inside * max(0.0, power * dark + dither * 0.006 * power);
+}`;
+let gfx = null;
+function graphics() {
+  if (gfx && !gfx.gl.isContextLost()) return gfx;
+  if (gfx) gfx.cv.remove();
+  gfx = null;
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
+  if (!gl) return null;
+  const build = (v, fr) => {
+    const pr = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, fr]]) { const sh = gl.createShader(type); gl.shaderSource(sh, text); gl.compileShader(sh); gl.attachShader(pr, sh); }
+    gl.bindAttribLocation(pr, 0, 'a');
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('graphics');
+    const at = {};
+    return { pr, set: (name, ...v2) => { const u = name in at ? at[name] : at[name] = gl.getUniformLocation(pr, name); gl['uniform' + v2.length + 'f'](u, ...v2); } };
+  };
+  let page, shade;
+  try { page = build(VERT, FRAG); shade = build(SHADE_V, SHADE_F); } catch { return null; }
+  // 촘촘한 그물: 부드럽게 휘게
+  const nx = 90, ny = 60, pts = [], idx = [];
+  for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) pts.push(x / nx, y / ny);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = y * (nx + 1) + x; idx.push(i, i + 1, i + nx + 1, i + 1, i + nx + 2, i + nx + 1); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthFunc(gl.LEQUAL);
+  cv.id = 'paper';
+  cv.setAttribute('aria-hidden', 'true');
+  $('cal').append(cv);
+  return gfx = { cv, gl, page, shade, count: idx.length };
 }
-const RAD = Math.PI / 180;
-// 종이 바깥쪽 끝의 가로 위치 (1은 원래 자리, 0은 묶인 곳)
-const edgeAt = t => angles(t).reduce((x, d) => x + Math.cos(d * RAD), 0) / STRIPS;
-// 끝이 x에 오게 하는 t를 찾음: 종이 끝이 손가락을 따라다니게 할 때 씀
-function tForEdge(x) {
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (edgeAt(mid) > x) lo = mid; else hi = mid; }
-  return lo;
+function render(flip) {
+  const { gl, page, shade, count } = flip.gfx, { f, phi, R, yg, W, H } = flip;
+  const nx = Math.cos(phi), ny = Math.sin(phi);
+  // 가장 많이 말린 모서리까지의 길이: 0이면 완전히 평평함
+  const most = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => (x - f) * nx + (y - yg) * ny));
+  const up = Math.min(1, Math.max(0, most) / (R * 1.6));
+  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const common = pr => { gl.useProgram(pr.pr); pr.set('size', W, H); pr.set('n', nx, ny); pr.set('f', f); pr.set('R', R); pr.set('yg', yg); pr.set('card', flip.x, flip.y); pr.set('view', flip.vw, flip.vh); };
+  gl.disable(gl.DEPTH_TEST);
+  common(shade);
+  shade.set('power', up * Math.min(1, Math.max(0, (f + R + 40) / 80)));
+  gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+  gl.enable(gl.DEPTH_TEST);
+  common(page);
+  page.set('grain', up);
+  page.set('back', ...flip.back);
+  gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
 }
-function bend(flip, p) {
-  flip.p = p;
-  const t = flip.n > 0 ? p : 1 - p, a = angles(t);
-  const front = d => 0.24 * Math.pow(Math.sin(Math.min(90, d) * RAD), 2), rear = d => 0.13 * Math.max(0, Math.sin(d * RAD));
-  flip.strips.forEach(({ s, L, R, BL, BR }, i) => {
-    s.style.transform = `rotateY(${-(a[i] - (i ? a[i - 1] : 0))}deg)`;
-    const l = i ? (a[i] + a[i - 1]) / 2 : a[0], r = i < STRIPS - 1 ? (a[i] + a[i + 1]) / 2 : a[i];
-    L.style.opacity = front(l);
-    R.style.opacity = front(r);
-    BL.style.opacity = rear(l);
-    BR.style.opacity = rear(r);
-  });
-  flip.strips[0].s.style.opacity = t > 0.93 ? Math.max(0, (1 - t) / 0.07) : 1;
-  flip.cast.style.opacity = t < 0.02 ? 0 : 0.7 * (1 - t);
+// 종이 끝이 x에 오게 하는 접는 선의 위치를 찾음
+function foldFor(x, W, R) {
+  let lo = -2 * W, hi = W;
+  for (let i = 0; i < 24; i++) {
+    const f = (lo + hi) / 2, s = W - f, at = s < Math.PI * R ? f + R * Math.sin(s / R) : f - s + Math.PI * R;
+    if (at > x) hi = f; else lo = f;
+  }
+  return (lo + hi) / 2;
 }
-// n이 1이면 지금 장이 왼쪽으로 넘어가고, -1이면 지난달 장이 왼쪽에서 넘어와 덮임
-async function openLeaf(n) {
+// 손가락 위치에 맞는 종이 모양
+function follow(flip, dx, dy) {
+  const { W, H, n, R } = flip, d = Math.max(0, -dx * n);
+  const f = n > 0 ? foldFor(Math.max(-W * 0.9, W - d * flip.gain), W, R) : Math.min(W * 0.93 - R * 0.3, Math.min(d * 2.1, flip.gx + d) - R - 6);
+  const lean = Math.max(-0.62, Math.min(0.62, flip.lean - dy / H * 0.9 * n));
+  // 묶인 왼쪽에 가까워질수록 접는 선이 똑바로 섬
+  const near = Math.min(1, Math.max(0, f / (W * 0.55)));
+  flip.to = { f, phi: lean * Math.min(1, d / 50) * near * near * (3 - 2 * near) };
+}
+// n이 1이면 지금 장이 넘어가고, -1이면 지난달 장이 왼쪽에서 넘어와 덮임. (gx, gy)는 잡은 자리
+async function openLeaf(n, gx, gy) {
   const sheet = near[n] || (near[n] = sheetOf(n));
   await sheet.ready;
-  const flip = { n, to: sheet.to, el: sheet.el, cast: document.createElement('div') };
-  flip.cast.className = 'cast';
+  const g = graphics();
+  if (!g) return null;
+  const box = card.getBoundingClientRect(), W = card.clientWidth, H = card.clientHeight, dpr = Math.min(3, devicePixelRatio || 1);
+  const out = Math.max(0, Math.min(1, (W - gx) / W)); // 바깥쪽 끝에서 얼마나 떨어진 곳을 잡았나
+  const flip = { n, month: sheet.to, el: sheet.el, gfx: g, W, H, x: box.left, y: box.top, vw: innerWidth, vh: innerHeight, gx, yg: Math.max(0, Math.min(H, gy)),
+    R: n > 0 ? 24 + out * 78 : 46, // 끝을 잡으면 좁고 팽팽하게, 안쪽을 잡으면 크고 둥글게
+    gain: 1.15 + out * 0.9, lean: (gy / H - 0.5) * 1.05,
+    back: $('cal').classList.contains('light') ? [0.33, 0.36, 0.39] : [0.976, 0.966, 0.94] };
   if (n < 0) sheet.el.style.visibility = 'hidden'; // 크기만 재고 화면에는 종이로 보여줌
   stage.append(sheet.el);
-  flip.strips = makePaper(n > 0 ? card : sheet.el);
+  const { cv, gl } = g, w = Math.round(flip.vw * dpr), h2 = Math.round(flip.vh * dpr);
+  if (cv.width !== w || cv.height !== h2) { cv.width = w; cv.height = h2; }
+  cv.style.width = flip.vw + 'px';
+  cv.style.height = flip.vh + 'px';
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawSheet(n > 0 ? card : sheet.el));
+  flip.f = n > 0 ? W : -(flip.R * 1.2 + 30);
+  flip.phi = 0;
+  flip.to = { f: flip.f, phi: 0 };
+  render(flip);
+  cv.style.display = 'block';
   if (n > 0) card.classList.add('turning');
-  stage.append(flip.cast);
-  bend(flip, 0);
+  // 손가락보다 아주 살짝 늦게 따라와서 종이처럼 낭창거림
+  let last = performance.now();
+  const chase = now => {
+    if (flip.done) return;
+    const k = 1 - Math.exp(-(now - last) / 38);
+    last = now;
+    flip.f += (flip.to.f - flip.f) * k;
+    flip.phi += (flip.to.phi - flip.phi) * k * 0.75;
+    render(flip);
+    requestAnimationFrame(chase);
+  };
+  requestAnimationFrame(chase);
   return flip;
 }
 function closeLeaf(flip) {
-  flip.strips[0].s.remove();
-  flip.cast.remove();
+  flip.done = true;
+  flip.gfx.cv.style.display = 'none';
   flip.el.remove();
   flip.el.style.visibility = '';
   card.classList.remove('turning');
 }
-const softOut = x => 1 - Math.pow(1 - x, 3), softBoth = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-const glide = (flip, to, ms, ease) => new Promise(ok => {
-  const from = flip.p, start = performance.now();
+const softOut = x => 1 - Math.pow(1 - x, 2.6), softBoth = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+const glide = (flip, f, ms, ease) => new Promise(ok => {
+  const f0 = flip.f, phi0 = flip.phi, R0 = flip.R, start = performance.now(), leaving = f < 0;
+  flip.done = true; // 따라가기 멈춤
   let over = false;
-  const end = () => { if (over) return; over = true; clearTimeout(guard); bend(flip, to); ok(); };
+  const end = () => { if (over) return; over = true; clearTimeout(guard); flip.f = f; flip.phi = 0; render(flip); ok(); };
   const guard = setTimeout(end, ms + 400); // 화면이 꺼져 있어도 끝나게 함
   const tick = now => {
     if (over) return;
-    const x = Math.min(1, (now - start) / (hurry ? ms * 0.35 : ms));
+    const x = Math.min(1, Math.max(0, (now - start) / (hurry ? ms * 0.35 : ms)));
     if (x >= 1) return end();
-    bend(flip, from + (to - from) * ease(Math.max(0, x)));
+    const k = ease(x);
+    flip.f = f0 + (f - f0) * k;
+    // 버튼으로 넘길 때는 아래 모서리부터 살짝 비스듬히 들림
+    flip.phi = phi0 * (1 - k) + (flip.tap ? 0.34 * Math.sin(Math.min(1, x * 1.25) * Math.PI) * Math.min(1, Math.max(0, flip.f / flip.W)) : 0);
+    flip.R = R0 * (1 + (leaving ? 0.25 : -0.1) * k);
+    render(flip);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -509,13 +686,16 @@ const glide = (flip, to, ms, ease) => new Promise(ok => {
 async function endLeaf(flip, go, ms, ease) {
   hurry = false;
   try {
-    await glide(flip, go ? 1 : 0, ms, ease);
-    if (go) { view = flip.to; await drawCalendar(); }
+    await glide(flip, (flip.n > 0) === go ? -(flip.R * 1.25 + 46) : flip.W + 1, ms, ease);
+    if (go) { view = flip.month; await drawCalendar(); }
   } finally { closeLeaf(flip); }
 }
 const move = n => run(async () => {
   if (calm.matches) { view = new Date(view.getFullYear(), view.getMonth() + n, 1); return drawCalendar(); }
-  await endLeaf(await openLeaf(n), true, 760, softBoth);
+  const flip = await openLeaf(n, card.clientWidth * 0.86, card.clientHeight * 0.85);
+  if (!flip) { view = new Date(view.getFullYear(), view.getMonth() + n, 1); return drawCalendar(); }
+  flip.tap = true;
+  await endLeaf(flip, true, 820, softBoth);
 });
 $('prev').onclick = move(-1);
 $('next').onclick = move(1);
@@ -540,12 +720,11 @@ stage.addEventListener('touchmove', e => {
   d.dx = e.touches[0].clientX - d.x;
   if (!d.leaf && !busy && !calm.matches) {
     busy = true;
-    d.leaf = openLeaf(d.n).then(f => d.flip = f).finally(() => { busy = false; });
+    const box = card.getBoundingClientRect();
+    d.leaf = openLeaf(d.n, d.x - box.left, d.y - box.top).then(f => d.flip = f).finally(() => { busy = false; });
   }
-  if (d.flip) {
-    const far = Math.max(0, -d.dx * d.n) / card.clientWidth;
-    bend(d.flip, d.n > 0 ? tForEdge(Math.max(-0.7, 1 - far * 1.35)) : 1 - tForEdge(Math.min(0.985, far * 1.25 - 0.12)));
-  }
+  d.dy = e.touches[0].clientY - d.y;
+  if (d.flip) follow(d.flip, d.dx, d.dy);
 }, { passive: false });
 async function finishDrag(d, ok) {
   if (!d.on) return;
@@ -555,7 +734,7 @@ async function finishDrag(d, ok) {
   const go = ok && (dist > card.clientWidth * 0.2 || (dist > 18 && Date.now() - d.at < 280));
   if (d.leaf) await d.leaf.catch(() => {});
   while (busy) await pause(16);
-  if (d.flip) return run(() => endLeaf(d.flip, go, go ? 300 + 380 * (1 - d.flip.p) : 360, softOut))();
+  if (d.flip) return run(() => endLeaf(d.flip, go, go ? 320 + 330 * Math.min(1, Math.abs((d.n > 0 ? 0 : d.flip.W) - d.flip.f) / d.flip.W) : 380, softOut))();
   if (go) return move(d.n)();
 }
 const endDrag = ok => () => { const d = drag; drag = null; if (d) finishDrag(d, ok); };
@@ -1637,6 +1816,7 @@ const VERSIONS = [
   '화면 제목을 가운데로 맞춤',
   '달력 넘기는 모양, 공휴일, 오늘 버튼, 두 번 눌러 일기 열기, 밀어서 닫기',
   '달력 한 장이 종이처럼 부드럽게 휘며 넘어가기',
+  '잡은 위치에 따라 말리는 종이와 종이 질감',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
