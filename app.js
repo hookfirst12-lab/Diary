@@ -141,7 +141,10 @@ const run = fn => async e => {
   if (busy) return;
   busy = true;
   try { await fn(e); }
-  catch (err) { alert('문제가 생겼어요: ' + (err && (err.message || err.name) || '저장 공간을 확인해주세요')); }
+  catch (err) {
+    if (!err || err.name === 'QuotaExceededError') alert('폰의 저장 공간이 부족해서 마치지 못했어요. 공간을 비우고 다시 해주세요.');
+    else alert('문제가 생겼어요: ' + (/[가-힣]/.test(err.message) ? err.message : `다시 한 번 해주세요 (${err.name || err.message})`));
+  }
   finally { busy = false; }
 };
 
@@ -1025,7 +1028,7 @@ function dropMedia(id) {
 }
 const loadMedia = async m => new Blob([await openData(await get('media', mk(m.id)))], { type: m.type });
 // 누른 자리에서 커지며 열리고, 그 자리로 작아지며 닫힘
-let popFrom = null;
+let popFrom = null, backTo = null; // backTo: 일기를 닫으면 돌아갈 화면
 function popEditor(open) {
   const el = $('editor');
   if (calm.matches || !el.animate) return 0;
@@ -1049,6 +1052,7 @@ if (window.visualViewport) {
 $('dim').onclick = () => $('save').click();
 async function openDay(d, from) {
   const at = from && from.getBoundingClientRect();
+  backTo = null;
   popFrom = at ? { x: at.left + at.width / 2, y: at.top + at.height / 2 } : null;
   await saving.catch(() => {});
   const e = await readEntry(d);
@@ -1239,15 +1243,18 @@ async function closeEditor() {
   await drawCalendar();
   const ms = $('editor').hidden ? 0 : popEditor(false);
   if (ms) await new Promise(ok => setTimeout(ok, ms));
-  show('cal');
+  const to = backTo;
+  backTo = null;
+  if (to) { all = await readAll(); allTags = countTags(all); drawResults(); }
+  show(to ? to.id : 'cal');
+  if (to) scrollTo(0, to.y);
   [$('editor'), $('dim')].forEach(x => x.getAnimations && x.getAnimations().forEach(m => m.cancel()));
   media = []; drawMedia(); $('text').value = '';
 }
 $('save').onclick = run(async () => { await save(); await closeEditor(); });
 $('del').onclick = run(async () => {
   if (!confirm('이날 일기를 휴지통으로 옮길까요? 사진과 영상도 함께 옮겨지고, 30일 동안 되살릴 수 있어요.')) return;
-  clearTimeout(timer);
-  await saving.catch(() => {});
+  await save(); // 방금 쓴 글까지 저장한 다음 휴지통으로 옮김
   dirty = false;
   const old = await readEntry(day);
   const has = old.text.trim() || old.mood || old.media.length;
@@ -1404,7 +1411,7 @@ $('openFont').onclick = () => $('fontBox').hidden = !$('fontBox').hidden;
 $('openLic').onclick = run(async () => {
   const box = $('licBox');
   box.hidden = !box.hidden;
-  if (!box.hidden && !box.textContent) box.textContent = await (await fetch('font-license.txt')).text();
+  if (!box.hidden && !box.textContent) try { box.textContent = await (await fetch('font-license.txt')).text(); } catch { box.hidden = true; alert('인터넷에 연결되어 있을 때 볼 수 있어요.'); }
 });
 // 아이폰 커서는 '윗줄 글자 아래끝 ~ 이 줄 글자 아래끝'이라, 공책 줄을 글자 아래끝에 맞춰야 커서가 줄을 넘지 않음
 function fitLines() {
@@ -1744,7 +1751,7 @@ function drawResults() {
     if (e.mood) title.append(moodPic(e.mood));
     paintText(body, (at ? '…' : '') + text.slice(at, at + 90) + (text.length > at + 90 ? '…' : ''), words);
     b.append(title, body);
-    b.onclick = run(() => openDay(e.d));
+    b.onclick = run(async () => { const y = scrollY; await openDay(e.d); backTo = { id: 'search', y }; });
     $('results').append(b);
   });
   const page = from => {
@@ -1769,7 +1776,6 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
-// 설정 묶음은 하나를 펴면 나머지는 접힘
 $('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 // 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
@@ -1836,6 +1842,10 @@ function readyToShare(file, kind) {
   $('share').textContent = kind === 'backup' ? '만든 백업 파일 저장하기' : '만든 텍스트 파일 저장하기';
   $('share').hidden = false;
 }
+// 만들기만 하고 끝난 줄 알지 않게, 바로 저장하도록 물어봄
+function askSave() {
+  choose(`파일을 만들었어요 (${sizeText(backupFile.size)}).\n저장까지 해야 끝나요.`, [['파일 저장하기', '아이폰은 ‘파일에 저장’을 골라주세요', true], ['나중에', '', false, true]]).then(v => v && $('share').click());
+}
 $('backup').onclick = run(async () => {
   $('share').hidden = true;
   backupFile = null;
@@ -1862,6 +1872,7 @@ $('backup').onclick = run(async () => {
     await out.add(new Uint32Array([json.length]));
     const done = await out.done();
     readyToShare(new File([done], `diary-${ymd(new Date())}.diary`, { type: 'application/octet-stream' }), 'backup');
+    askSave();
   } finally { wait(); }
 });
 $('share').onclick = async () => {
@@ -1881,15 +1892,15 @@ $('share').onclick = async () => {
 // ---------- 글만 내보내기 ----------
 $('exportText').onclick = run(async () => {
   if (!confirm('텍스트 파일은 암호화되지 않아서 파일을 가진 사람은 누구나 읽을 수 있어요. 만들까요?')) return;
-  const week = '일월화수목금토';
   let out = '여느 날\n';
   for (const d of await keys('entries')) {
     const e = await readEntry(d);
     const count = t => e.media.filter(m => m.type.startsWith(t)).length;
     const extra = [count('image') && `사진 ${count('image')}장`, count('video') && `영상 ${count('video')}개`].filter(Boolean).join(', ');
-    out += `\n──────────\n${d} (${week[new Date(d + 'T00:00').getDay()]}) ${e.mood || ''}\n\n${e.text.trim()}\n${extra ? `[${extra}]\n` : ''}`;
+    out += `\n──────────\n${longDay(d)} (${dow(d)}) ${e.mood || ''}\n\n${e.text.trim()}\n${extra ? `[${extra}]\n` : ''}`;
   }
   readyToShare(new File(['\ufeff' + out], `diary-${ymd(new Date())}.txt`, { type: 'text/plain' }), 'text');
+  askSave();
 });
 
 // ---------- 백업 불러오기: 비밀번호가 맞을 때만 지금 일기와 바꿈 ----------
@@ -2248,7 +2259,7 @@ $('vDel').onclick = () => {
   vAt = Math.min(vAt, vItems.length - 1);
   drawViewer();
 };
-$('vDay').onclick = run(async () => { const d = vItems[vAt].d; closeViewer(); closeGallery(); await openDay(d); });
+$('vDay').onclick = run(async () => { const d = vItems[vAt].d; closeViewer(); closeGallery(); await goDay(d); await openDay(d); });
 // 두 손가락으로 확대, 한 손가락으로 옮기기, 두 번 눌러 확대, 확대 안 했을 때 옆으로 밀면 넘기기
 let zoom = { s: 1, x: 0, y: 0 }, grip = null, lastTap = 0;
 const vImg = () => $('vStage').querySelector('.now img');
@@ -2362,6 +2373,40 @@ $('galPrev').onclick = galMove(-1);
 $('galNext').onclick = galMove(1);
 $('closeGallery').onclick = () => { closeGallery(); show('settings'); };
 
+// ---------- 갤럭시의 뒤로가기: 앱을 끄지 않고 열린 화면을 하나씩 닫음 ----------
+// 열린 화면 수만큼 방문 기록을 쌓아 두고, 뒤로가기로 하나 빠지면 맨 위 화면을 닫음.
+// 아이폰은 화면 가장자리 밀기와 겹치므로 쓰지 않음
+if (/Android/.test(navigator.userAgent)) {
+  const open = id => !$(id).hidden;
+  const tops = () => [
+    ...['settings', 'search'].filter(open).map(id => ['closeSet', 'closeSearch'][id === 'search' ? 1 : 0]),
+    ...['stats', 'gallery', 'trash'].filter(open).flatMap(id => ['closeSet', { stats: 'closeStats', gallery: 'closeGallery', trash: 'closeTrash' }[id]]),
+    ...(open('editor') ? ['save'] : []), ...(open('viewer') ? ['vClose'] : []), ...(open('jump') ? ['jClose'] : []),
+    ...(open('pick') ? [''] : []), ...(open('ask') ? ['askCancel'] : []),
+  ];
+  let have = history.state && history.state.n || 0, going = false, timer = 0;
+  const match = () => {
+    if (going || open('wait')) return;
+    const want = tops().length;
+    while (have < want) history.pushState({ n: ++have }, '');
+    if (have > want) { going = true; history.go(want - have); }
+  };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(match, 60); };
+  addEventListener('popstate', e => {
+    have = e.state && e.state.n || 0;
+    if (going) { going = false; return soon(); }
+    const list = tops();
+    if (list.length > have && !open('wait')) {
+      const id = list.pop(), b = id ? $(id) : $('pickList').lastElementChild;
+      b.click();
+    }
+    setTimeout(soon, 400); // 닫히지 못했으면 기록을 다시 쌓음
+  });
+  const eye = new MutationObserver(soon);
+  for (const id of ['settings', 'search', 'stats', 'gallery', 'trash', 'editor', 'viewer', 'jump', 'pick', 'ask', 'wait']) eye.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+  soon();
+}
+
 // 다른 앱으로 가면 바로 저장, 5분 넘으면 돌아올 때 잠금
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
@@ -2429,6 +2474,7 @@ const VERSIONS = [
   '저장 용량 문구 다듬기',
   '달력과 미리보기를 따로 떨어진 두 장으로',
   '맞춤법과 문구 다듬기, 날짜 표시 통일',
+  '갤럭시 뒤로가기, 검색으로 돌아가기, 백업 저장 안내',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
