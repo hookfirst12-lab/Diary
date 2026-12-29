@@ -455,3 +455,7 @@ section>header>#emptyTrash{color:#c23a2a}
 .pages{margin:0 -10px}
 .days{padding:0 10px}
 #preview{margin:10px 8px max(8px,calc(env(safe-area-inset-bottom) - 14px));height:142px;padding:12px 16px;border:0;border-radius:22px;box-shadow:0 1px 7px rgba(50,80,105,.16)}
+
+/* ----- 안내 문구는 단어 단위로 줄바꿈 ----- */
+#settings,#lock,.notice,#ask,#pick,#trash>p,.hint{word-break:keep-all;overflow-wrap:anywhere}
+#editor header h2{font-size:17px;white-space:nowrap}

@@ -210,7 +210,7 @@ async function enter() {
 async function askKeep() {
   let kept = false;
   try { kept = await navigator.storage.persisted() || await navigator.storage.persist(); } catch {}
-  $('keep').textContent = kept ? '🛡️ 저장 보호: 켜짐 (자동 삭제 대상에서 빠짐)' : '⚠️ 저장 보호: 꺼짐 (백업을 더 자주 해주세요)';
+  $('keep').textContent = kept ? '🛡️ 저장 보호: 켜짐 (폰이 자동으로 지우지 않아요)' : '⚠️ 저장 보호: 꺼짐 (백업을 더 자주 해주세요)';
 }
 async function newMetaFor(pw, open) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -226,11 +226,11 @@ async function start(pw, open) {
 $('unlock').onclick = run(async () => {
   const pw = $('pw').value;
   if (!meta) {
-    if (!pw || pw !== $('pw2').value) return alert('1자 이상, 두 칸이 같아야 해요');
+    if (!pw || pw !== $('pw2').value) return alert('비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
     return start(pw, false);
   }
   const k = await makeKey(pw, meta.salt);
-  try { await openData(meta.check, k); } catch { return alert('비밀번호가 달라요'); }
+  try { await openData(meta.check, k); } catch { return alert('비밀번호가 맞지 않아요'); }
   key = k;
   await enter();
 });
@@ -287,7 +287,7 @@ function drawFace() {
 let pending = null; // 등록은 됐지만 비밀값을 받으려면 한 번 더 확인해야 하는 상태
 $('toggleFace').onchange = async () => {
   if (busy) { $('toggleFace').checked = !$('toggleFace').checked; return; }
-  if ($('toggleFace').checked) { $('faceBox').hidden = false; $('faceHint').textContent = '지금 비밀번호를 확인하면 켜져요'; return; }
+  if ($('toggleFace').checked) { $('faceBox').hidden = false; $('faceHint').textContent = '현재 비밀번호를 확인하면 켜져요'; return; }
   if (face) await run(async () => { await write(s => s('kv').delete('face')); face = null; })();
   drawFace();
 };
@@ -296,7 +296,7 @@ async function saveFace(p, secret) {
   await write(s => s('kv').put(rec, 'face'));
   face = rec;
   drawFace();
-  alert(`켰어요. 다음부터 ${FACE}로 열 수 있어요.\n비밀번호는 폰을 바꾸거나 백업을 불러올 때 필요하니 꼭 기억해 주세요.`);
+  alert(`켰어요. 다음부터 ${FACE}로 열 수 있어요.\n비밀번호는 폰을 바꾸거나 백업을 불러올 때 필요하니 꼭 기억해주세요.`);
 }
 $('faceAdd').onclick = run(async () => {
   try {
@@ -304,7 +304,7 @@ $('faceAdd').onclick = run(async () => {
       const base = await crypto.subtle.importKey('raw', enc.encode($('facePw').value), 'PBKDF2', false, ['deriveBits']);
       const raw = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: meta.salt, iterations: 600000, hash: 'SHA-256' }, base, 256);
       try { await openData(meta.check, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt'])); }
-      catch { return alert('지금 비밀번호가 달라요'); }
+      catch { return alert('현재 비밀번호가 맞지 않아요'); }
       const salt = rand(32), name = document.title;
       const c = await navigator.credentials.create({ publicKey: {
         challenge: rand(32), rp: { name }, user: { id: rand(16), name, displayName: name },
@@ -443,6 +443,8 @@ const shortHol = name => name.startsWith('대체') ? '대체공휴일' : name.en
 const holiday = d => holidays(Number(d.slice(0, 4))).get(d) || '';
 
 const md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+const longDay = d => `${Number(d.slice(0, 4))}년 ${md(d)}`;
+const dow = d => '일월화수목금토'[new Date(d + 'T00:00').getDay()];
 // 그 달에서 처음 선택할 날: 고른 날 → 오늘 → 1일
 function firstDay(y, m) {
   const prefix = `${y}-${pad(m + 1)}`, today = ymd(new Date());
@@ -555,7 +557,7 @@ async function select(d) {
     .filter(([l, cut]) => cut.trim() || !l.trim()).map(x => x[1]).join('\n').trim();
   if (body) paintText($('pvText'), body);
   else if (e.text.trim()) $('pvText').textContent = '';
-  else $('pvText').textContent = e.media.length ? `첨부 ${e.media.length}개` : '여기를 눌러 일기 쓰기';
+  else $('pvText').textContent = e.media.length ? `사진·영상 ${e.media.length}개` : '여기를 눌러 일기 쓰기';
 }
 $('preview').onclick = run(() => openDay(sel, $('preview')));
 
@@ -1014,7 +1016,8 @@ function drawMedia() {
 }
 // 크게 보는 화면에서 '삭제'를 눌렀을 때
 function dropMedia(id) {
-  if (!confirm('이 첨부를 삭제할까요?')) return false;
+  const it = media.find(m => m.id === id);
+  if (!confirm(`이 ${it && it.type.startsWith('video') ? '영상을' : '사진을'} 삭제할까요?`)) return false;
   media = media.filter(m => m.id !== id);
   changed();
   drawMedia();
@@ -1057,7 +1060,7 @@ async function openDay(d, from) {
   day = d; media = list; dirty = false; mood = e.mood || '';
   $('status').textContent = '';
   drawMoods();
-  $('dateTitle').textContent = d;
+  $('dateTitle').textContent = `${longDay(d)} (${dow(d)})`;
   $('text').value = e.text;
   resetUndo(e.text);
   drawMedia();
@@ -1242,7 +1245,7 @@ async function closeEditor() {
 }
 $('save').onclick = run(async () => { await save(); await closeEditor(); });
 $('del').onclick = run(async () => {
-  if (!confirm('이 날의 일기와 첨부를 휴지통으로 옮길까요? 30일 동안 되살릴 수 있어요.')) return;
+  if (!confirm('이날 일기를 휴지통으로 옮길까요? 사진과 영상도 함께 옮겨지고, 30일 동안 되살릴 수 있어요.')) return;
   clearTimeout(timer);
   await saving.catch(() => {});
   dirty = false;
@@ -1454,7 +1457,7 @@ async function drawStats() {
   }
   const total = count.reduce((x, n) => x + n, 0);
   $('statTitle').textContent = `${y}년 ${m + 1}월 기분`;
-  $('bars').textContent = total ? `기분을 남긴 날: ${total}일` : '이 달에는 남긴 기분이 없어요';
+  $('bars').textContent = total ? `기분을 남긴 날: ${total}일` : '이달에는 남긴 기분이 없어요';
   list.forEach((face, i) => {
     const row = document.createElement('div'), bar = document.createElement('progress'), n = document.createElement('span');
     row.className = 'bar';
@@ -1533,10 +1536,10 @@ $('togglePw').onchange = async () => {
 $('openPw').onclick = () => pwMode === 'change' ? drawPwMenu() : openPwBox('change');
 $('changePw').onclick = run(async () => {
   const next = $('pwNew').value, label = $('changePw').textContent;
-  if (!next || next !== $('pwNew2').value) return alert('새 비밀번호는 1자 이상, 두 칸이 같아야 해요');
+  if (!next || next !== $('pwNew2').value) return alert('새 비밀번호를 1자 이상, 두 칸에 똑같이 넣어주세요');
   if (pwMode === 'change') {
     try { await openData(meta.check, await makeKey($('pwOld').value, meta.salt)); }
-    catch { return alert('지금 비밀번호가 달라요'); }
+    catch { return alert('현재 비밀번호가 맞지 않아요'); }
   }
   $('changePw').textContent = '변경 중… 앱을 닫지 마세요';
   try {
@@ -1578,7 +1581,7 @@ function drawDdays() {
     const box = document.createElement('button'), b = document.createElement('b');
     b.textContent = ddayText(x);
     box.append(x.name, b);
-    box.setAttribute('aria-label', `${x.name} ${ddayText(x)}, ${x.date}로 가기`);
+    box.setAttribute('aria-label', `${x.name} ${ddayText(x)}, ${longDay(x.date)}로 가기`);
     box.onclick = run(() => goDay(x.date));
     $('ddays').append(box);
   }
@@ -1590,7 +1593,7 @@ function drawDdays() {
     label.className = 'edit';
     label.setAttribute('aria-label', `${x.name} 수정`);
     name.textContent = x.name;
-    info.textContent = `${x.date} · ${ddayText(x)}`;
+    info.textContent = `${longDay(x.date)} · ${ddayText(x)}`;
     label.append(name, info);
     label.onclick = () => editDday(x);
     const up = document.createElement('button'), del = document.createElement('button');
@@ -1732,12 +1735,12 @@ function drawResults() {
     b.onclick = () => { $('q').value = (on ? words.filter(w => w !== tag) : [...words, tag]).join(' '); drawResults(); };
     $('tagList').append(b);
   }
-  $('found').textContent = words.length ? (found.length ? `일기 ${found.length}개` : '찾는 일기가 없어요') : allTags.length ? '' : '일기에 #여행 처럼 쓰면 여기에 태그가 모여요';
+  $('found').textContent = words.length ? (found.length ? `일기 ${found.length}개` : '찾는 일기가 없어요') : allTags.length ? '' : '일기에 ‘#여행’처럼 쓰면 여기에 태그가 모여요';
   $('results').textContent = '';
   const more = from => found.slice(from, from + 60).forEach(e => {
     const b = document.createElement('button'), title = document.createElement('b'), body = document.createElement('span');
     const text = e.text.normalize('NFC').trim(), at = Math.max(0, norm(text).indexOf(words[0]) - 20);
-    title.textContent = `${e.d} `;
+    title.textContent = `${longDay(e.d)} `;
     if (e.mood) title.append(moodPic(e.mood));
     paintText(body, (at ? '…' : '') + text.slice(at, at + 90) + (text.length > at + 90 ? '…' : ''), words);
     b.append(title, body);
@@ -1846,7 +1849,7 @@ $('backup').onclick = run(async () => {
     for (const k of await keys('entries')) head.entries.push({ k, ...await add(await get('entries', k)) });
     const ids = await mediaIds();
     for (const [i, id] of ids.entries()) {
-      wait(`백업 만드는 중… 첨부 ${i + 1}/${ids.length}`);
+      wait(`백업 만드는 중… 사진·영상 ${i + 1}/${ids.length}`);
       head.media.push({ k: id, ...await add(await get('media', mk(id))) });
     }
     for (const k of SECRETS) {
@@ -1920,7 +1923,7 @@ async function mergeBackup(head, take, test) {
   const read = async o => JSON.parse(dec.decode(await test(await take(o))));
   await saving.catch(() => {});
   const have = new Set(await keys('entries')), result = new Map(), wanted = new Map(), count = { add: 0, join: 0, same: 0 };
-  wait('일기를 견주는 중…');
+  wait('일기를 비교하는 중…');
   for (const o of head.entries) {
     const old = await read(o), now = have.has(o.k) ? await readEntry(o.k) : null;
     const oldMedia = old.media || [], need = oldMedia.filter(m => !now || !now.media.some(x => x.id === m.id));
@@ -1940,7 +1943,7 @@ async function mergeBackup(head, take, test) {
   const stored = new Set(await mediaIds()), added = [];
   try {
     for (const [i, o] of head.media.entries()) {
-      wait(`합치는 중… 첨부 ${i + 1}/${head.media.length}\n앱을 닫지 마세요`);
+      wait(`합치는 중… 사진·영상 ${i + 1}/${head.media.length}\n앱을 닫지 마세요`);
       const v = await take(o);
       if (!wanted.has(o.k) || stored.has(o.k)) continue;
       const locked = await lockData(await test(v));
@@ -1972,7 +1975,7 @@ async function mergeBackup(head, take, test) {
   } finally { wait(); }
   await loadDdays();
   await drawCalendar();
-  alert(`합쳤어요. 새로 들어온 날 ${count.add}개, 내용을 더한 날 ${count.join}개, 그대로인 날 ${count.same}개예요.`);
+  alert(`합쳤어요. 새로 들어온 일기 ${count.add}개, 내용을 더한 일기 ${count.join}개, 그대로인 일기 ${count.same}개예요.`);
 }
 
 async function readBackup(f) {
@@ -1997,18 +2000,18 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   };
   const newMeta = { open: !!head.open, salt: new Uint8Array(head.salt), check: await take(head.check), ns: newNs() };
   // 1) 비밀번호 확인
-  let newKey, msg = '이 백업을 만들 때 쓰던 비밀번호를 넣어주세요. 맞아야 불러와요.';
+  let newKey, msg = '백업할 때 쓰던 비밀번호를 넣어주세요. 맞아야 불러올 수 있어요.';
   while (!newKey) {
     const pw = head.open ? NO_PW : await askPassword(msg);
     if (pw === null) return;
     const k = await makeKey(pw, newMeta.salt);
     try { await openData(newMeta.check, k); newKey = k; }
-    catch { if (head.open) throw new Error('백업 파일이 손상됐어요'); msg = '비밀번호가 달라요. 다시 넣어주세요. 지금 일기는 그대로 있어요.'; }
+    catch { if (head.open) throw new Error('백업 파일이 손상됐어요'); msg = '비밀번호가 맞지 않아요. 다시 넣어주세요. 지금 일기는 그대로 있어요.'; }
   }
   const dates = head.entries.map(e => e.k).sort();
-  const range = dates.length ? `일기 ${dates.length}개 (${dates[0]} ~ ${dates[dates.length - 1]})` : '일기 0개';
+  const range = dates.length ? `일기 ${dates.length}개 (${longDay(dates[0])} ~ ${longDay(dates[dates.length - 1])})` : '일기 0개';
   const test = v => openData(v, newKey).catch(() => { throw new Error('백업 파일이 손상됐어요. 지금 일기는 그대로 있어요.'); });
-  const how = !meta ? (confirm(`백업에 든 것: ${range}\n\n불러올까요?`) ? 'swap' : null) : await choose(`백업에 든 것\n${range}`, [
+  const how = !meta ? (confirm(`백업 내용: ${range}\n\n불러올까요?`) ? 'swap' : null) : await choose(`백업 내용\n${range}`, [
     ...(key ? [['합치기 (추천)', '지금 일기는 그대로 두고, 없는 것만 더해요', 'merge']] : []),
     ['통째로 바꾸기', key ? '지금 일기를 모두 지우고 백업 내용으로 바꿔요' : '지금 일기를 모두 지워요. 합치려면 먼저 비밀번호로 연 다음 설정에서 불러오세요', 'swap', true],
     ['취소', '', null, true]]);
@@ -2022,7 +2025,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
     const rows = [];
     for (const o of head.entries) { const v = await take(o); await test(v); rows.push(['entries', o.k, v]); }
     for (const [i, o] of head.media.entries()) {
-      wait(`불러오는 중… 첨부 ${i + 1}/${head.media.length}`);
+      wait(`불러오는 중… 사진·영상 ${i + 1}/${head.media.length}`);
       const v = await take(o);
       await test(v);
       await write(s => s('media').put(v, newMeta.ns + o.k));
@@ -2071,7 +2074,7 @@ $('openSpace').onclick = run(async () => {
   const line = (name, value, cls) => { const t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = name; v.textContent = value; if (cls) t.className = v.className = cls; dl.append(t, v); };
   line(`사진 ${sum.image[0]}장`, sizeText(sum.image[1]));
   line(`영상 ${sum.video[0]}개`, sizeText(sum.video[1]));
-  if (sum.bin[0]) line(`휴지통에 있는 첨부 ${sum.bin[0]}개`, sizeText(sum.bin[1]));
+  if (sum.bin[0]) line(`휴지통에 있는 파일 ${sum.bin[0]}개`, sizeText(sum.bin[1]));
   line('합계', sizeText(sum.image[1] + sum.video[1] + sum.bin[1]), 'sum');
   box.replaceChildren(dl);
   const big = files.sort((p, q) => q[0] - p[0]).slice(0, 3);
@@ -2080,7 +2083,7 @@ $('openSpace').onclick = run(async () => {
     p.textContent = '용량이 큰 파일 (누르면 그날 일기로 이동해요)';
     box.append(p, ...big.map(([n, type, d]) => {
       const b = document.createElement('button'), s = document.createElement('span');
-      s.textContent = `${d} ${type === 'video' ? '영상' : '사진'}`;
+      s.textContent = `${longDay(d)} ${type === 'video' ? '영상' : '사진'}`;
       b.append(s, sizeText(n));
       b.onclick = run(async () => { await goDay(d); await openDay(d); });
       return b;
@@ -2114,16 +2117,16 @@ async function drawTrash() {
     const box = document.createElement('div'), title = document.createElement('b'), left = document.createElement('small'), text = document.createElement('p');
     const row = document.createElement('div'), back = document.createElement('button'), del = document.createElement('button');
     box.className = 'tr';
-    title.textContent = `${t.d} `;
+    title.textContent = `${longDay(t.d)} `;
     if (t.entry.mood) title.append(moodPic(t.entry.mood), ' ');
     left.textContent = `${t.entry.cut ? '지우기 전 글 · ' : ''}${Math.max(1, Math.ceil(30 - (Date.now() - t.at) / DAY))}일 남음`;
-    text.textContent = [t.entry.text.trim().slice(0, 80), t.entry.media.length && `첨부 ${t.entry.media.length}개`].filter(Boolean).join(' · ');
+    text.textContent = [t.entry.text.trim().slice(0, 80), t.entry.media.length && `사진·영상 ${t.entry.media.length}개`].filter(Boolean).join(' · ');
     back.textContent = '되살리기';
     back.onclick = run(() => revive(t.id));
-    del.textContent = '완전 삭제';
+    del.textContent = '완전히 삭제';
     del.className = 'sub';
     del.onclick = run(async () => {
-      if (!confirm('완전히 지울까요? 되돌릴 수 없어요.')) return;
+      if (!confirm('완전히 삭제할까요? 되돌릴 수 없어요.')) return;
       const now = await readTrash();
       await removeTrash(now.filter(x => x.id === t.id), now);
       await drawTrash();
@@ -2328,10 +2331,10 @@ async function drawGallery() {
   for (const d of (await keys('entries')).filter(d => d.startsWith(prefix)))
     for (const x of (await readEntry(d)).media) items.push({ ...x, d });
   if (turn !== galTurn) return;
-  $('galMsg').textContent = items.length ? `사진·영상 ${items.length}개` : '이 달에는 사진이 없어요';
+  $('galMsg').textContent = items.length ? `사진·영상 ${items.length}개` : '이달에는 사진이 없어요';
   const tiles = items.map((x, i) => {
     const b = document.createElement('button'), tag = document.createElement('small');
-    b.setAttribute('aria-label', `${x.d} ${x.type.startsWith('video') ? '영상' : '사진'}`);
+    b.setAttribute('aria-label', `${longDay(x.d)} ${x.type.startsWith('video') ? '영상' : '사진'}`);
     tag.textContent = Number(x.d.slice(8));
     if (x.type.startsWith('video')) b.append('▶ 영상');
     b.append(tag);
@@ -2425,6 +2428,7 @@ const VERSIONS = [
   '달력 사진이 아래 선에 닿지 않게',
   '저장 용량 문구 다듬기',
   '달력과 미리보기를 따로 떨어진 두 장으로',
+  '맞춤법과 문구 다듬기, 날짜 표시 통일',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
@@ -2453,6 +2457,6 @@ $('checkVer').onclick = run(async () => {
   try {
     await swReg.update();
     $('verMsg').textContent = swReg.installing || swReg.waiting ? '새 버전을 받는 중이에요. 잠시 뒤 달력 위에 알려드려요.' : '최신 버전이에요';
-  } catch { $('verMsg').textContent = '확인하지 못했어요. 인터넷 연결을 봐주세요.'; }
+  } catch { $('verMsg').textContent = '확인하지 못했어요. 인터넷 연결을 확인해주세요.'; }
 });
 init().catch(() => alert('저장소를 열 수 없어요. 개인정보 보호 모드인지 확인해주세요.'));

@@ -53,7 +53,7 @@
   <div id="tagBar" class="tags"></div>
   <label class="btn">사진·영상 추가<input id="files" type="file" accept="image/*,video/*" multiple hidden></label>
   <div id="media"></div>
-  <button id="del" class="sub">이 날 일기 삭제</button>
+  <button id="del" class="sub">이날 일기 삭제</button>
 </section>
 
 <section id="stats" hidden>
@@ -88,7 +88,7 @@
   <div class="sec" id="sec0"><h3>꾸미기</h3>
   <div class="group">
     <div class="bgrow"><span>배경</span><label class="mini strong">내 사진 고르기<input id="bgFile" type="file" accept="image/*" hidden></label><div id="bgList"></div></div>
-    <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정 따라</option></select></div>
+    <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정에 맞춤</option></select></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
     <div class="row"><label for="accent">앱 색<small>버튼, 날짜, 상자, 줄이 함께 바뀌어요</small></label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
     <div class="bgrow"><span>기분 그림</span><div id="moodKinds"></div></div>
@@ -106,17 +106,17 @@
     <div id="ddayBox" class="inner" hidden>
       <input id="ddName" type="text" maxlength="12" placeholder="이름 (예: 우리 사귄 날)">
       <input id="ddDate" type="date" aria-label="날짜">
-      <select id="ddType" aria-label="종류"><option value="count">며칠째 (시작일이 1일)</option><option value="dday">디데이 (남은 날)</option></select>
+      <select id="ddType" aria-label="종류"><option value="count">며칠째 (시작한 날이 1일째)</option><option value="dday">디데이 (남은 날)</option></select>
       <button id="ddAdd">기념일 추가</button>
       <button id="ddCancel" class="sub" hidden>수정 취소</button>
-      <p>눌러서 수정할 수 있어요. 위의 2개가 달력에 표시돼요.</p>
+      <p>기념일을 누르면 수정할 수 있어요. 위에서부터 2개가 달력에 표시돼요.</p>
       <div id="ddList"></div>
     </div>
     <button id="openMood" class="row go">기분 고르기</button>
     <div id="moodBox" class="inner" hidden>
       <p>지금 쓰는 기분 (누르면 빠져요)</p>
       <div id="moodNow" class="mpick"></div>
-      <p>더할 기분 (누르면 들어가요)</p>
+      <p>추가할 기분 (누르면 추가돼요)</p>
       <div id="moodMore" class="mpick"></div>
       <div class="own"><input id="moodOwn" type="text" placeholder="다른 이모지 직접 넣기" aria-label="이모지"><button id="moodAdd">넣기</button></div>
       <button id="moodReset" class="sub">처음 5개로</button>
@@ -132,13 +132,13 @@
     <label class="row switch"><span>비밀번호 사용<small id="pwHint"></small></span><input id="togglePw" type="checkbox"><i></i></label>
     <label id="faceRow" class="row switch"><span><span id="faceName"></span><small id="faceHint"></small></span><input id="toggleFace" type="checkbox"><i></i></label>
     <div id="faceBox" class="inner" hidden>
-      <input id="facePw" type="password" placeholder="지금 비밀번호">
+      <input id="facePw" type="password" placeholder="현재 비밀번호">
       <button id="faceAdd">확인하고 등록하기</button>
       <p>얼굴 정보는 앱으로 전달되지 않고, 일기도 폰 밖으로 나가지 않아요. 폰의 '암호' 앱에 열쇠만 하나 생겨요. 비밀번호는 계속 필요하니 잊지 마세요.</p>
     </div>
     <button id="openPw" class="row go">비밀번호 변경</button>
     <div id="pwBox" class="inner" hidden>
-      <input id="pwOld" type="password" placeholder="지금 비밀번호">
+      <input id="pwOld" type="password" placeholder="현재 비밀번호">
       <input id="pwNew" type="password" placeholder="새 비밀번호 (1자 이상)">
       <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력">
       <button id="changePw">변경하기</button>
