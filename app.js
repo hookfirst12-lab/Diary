@@ -913,29 +913,27 @@ function drawMedia() {
   urls = [];
   $('media').textContent = '';
   media.forEach((m, i) => {
-    const wrap = document.createElement('div');
-    const el = document.createElement(!m.blob ? 'button' : m.type.startsWith('video') ? 'video' : 'img');
-    if (m.blob) {
-      el.src = URL.createObjectURL(m.blob);
-      urls.push(el.src);
-      el.controls = el.playsInline = true;
-    } else {
-      el.className = 'play';
-      el.textContent = m.type.startsWith('video') ? '▶ 영상 불러오기' : '사진을 열지 못했어요 (눌러서 다시 시도)';
-      el.onclick = run(async () => {
-        el.textContent = '불러오는 중…';
-        try { m.blob = await loadMedia(m); } catch { el.textContent = '파일을 열지 못했어요'; return; }
-        drawMedia();
-      });
-    }
-    if (el.tagName === 'IMG') el.onclick = () => openViewer(media.map(({ id, type, blob }) => ({ id, type, blob })), i);
-    const x = document.createElement('button');
-    x.className = 'sub';
-    x.textContent = '첨부 삭제';
-    x.onclick = () => { if (confirm('이 첨부를 삭제할까요?')) { media.splice(i, 1); changed(); drawMedia(); } };
-    wrap.append(el, x);
-    $('media').append(wrap);
+    const b = document.createElement('button'), clip = m.type.startsWith('video');
+    b.setAttribute('aria-label', `${clip ? '영상' : '사진'} ${i + 1} 크게 보기`);
+    if (clip) { b.className = 'clip'; b.textContent = '▶ 영상'; }
+    else if (m.blob) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(m.blob);
+      img.alt = '';
+      urls.push(img.src);
+      b.append(img);
+    } else { b.className = 'lost'; b.textContent = '사진을 열지 못했어요'; }
+    b.onclick = () => { document.activeElement.blur(); openViewer(media.map(({ id, type, blob }) => ({ id, type, blob })), i, dropMedia); };
+    $('media').append(b);
   });
+}
+// 크게 보는 화면에서 '삭제'를 눌렀을 때
+function dropMedia(id) {
+  if (!confirm('이 첨부를 삭제할까요?')) return false;
+  media = media.filter(m => m.id !== id);
+  changed();
+  drawMedia();
+  return true;
 }
 const loadMedia = async m => new Blob([await openData(await get('media', mk(m.id)))], { type: m.type });
 // 누른 자리에서 커지며 열리고, 그 자리로 작아지며 닫힘
@@ -2073,41 +2071,96 @@ $('emptyTrash').onclick = run(async () => {
 });
 
 // ---------- 사진 크게 보기 ----------
-let vItems = [], vAt = 0, vUrl, vTurn = 0;
-async function drawViewer() {
-  const turn = ++vTurn, m = vItems[vAt];
+let vItems = [], vAt = 0, vDrop = null, vMove = null;
+const slides = new Map(); // 지금 사진과 양옆 한 장씩만 펼쳐 둠
+function dropSlide(i) {
+  const s = slides.get(i);
+  if (!s) return;
+  slides.delete(i);
+  if (s.url) URL.revokeObjectURL(s.url);
+  s.box.remove();
+}
+// 지금 사진을 가운데 두고 dx만큼 옆으로 민 모습
+function place(dx = 0, ms = 0) {
+  slides.forEach((s, i) => {
+    s.box.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.3,1)` : 'none';
+    s.box.style.transform = `translateX(calc(${(i - vAt) * 105}% + ${dx}px))`;
+  });
+}
+async function fillSlide(i) {
+  const s = slides.get(i), m = vItems[i], clip = m.type.startsWith('video');
+  if (!s || s.full || (clip && i !== vAt)) return; // 영상은 그 차례가 됐을 때만 불러옴
+  s.full = true;
+  let blob;
+  try { blob = m.blob || await loadMedia(m); } catch { s.box.textContent = '파일을 열지 못했어요'; return; }
+  if (slides.get(i) !== s) return; // 그사이 다른 사진으로 넘어감
+  const el = document.createElement(clip ? 'video' : 'img');
+  s.url = el.src = URL.createObjectURL(blob);
+  if (clip) el.controls = el.playsInline = true;
+  s.box.replaceChildren(el);
+}
+function drawViewer() {
+  const m = vItems[vAt];
   zoom = { s: 1, x: 0, y: 0 };
   $('vPrev').hidden = vAt === 0;
   $('vNext').hidden = vAt >= vItems.length - 1;
+  $('vCount').textContent = `${vAt + 1} / ${vItems.length}`;
+  $('vCount').hidden = vItems.length < 2;
+  $('vDel').hidden = !vDrop;
   $('vDay').hidden = !m.d;
   $('vDay').textContent = m.d ? `${Number(m.d.slice(5, 7))}월 ${Number(m.d.slice(8))}일 일기 보기` : '';
-  $('vStage').textContent = '';
-  if (vUrl) URL.revokeObjectURL(vUrl);
-  vUrl = null;
-  const blob = m.blob || await loadMedia(m);
-  if (turn !== vTurn) return; // 그사이 다른 사진으로 넘어감
-  const el = document.createElement(m.type.startsWith('video') ? 'video' : 'img');
-  vUrl = el.src = URL.createObjectURL(blob);
-  if (el.tagName === 'VIDEO') el.controls = el.playsInline = true;
-  $('vStage').append(el);
+  // 멀어진 사진은 치우고, 지나간 영상은 멈춤
+  for (const i of [...slides.keys()]) if (Math.abs(i - vAt) > 1 || (i !== vAt && vItems[i].type.startsWith('video'))) dropSlide(i);
+  for (const i of [vAt, vAt - 1, vAt + 1]) if (vItems[i] && !slides.has(i)) {
+    const box = document.createElement('div');
+    box.className = 'slide';
+    box.textContent = vItems[i].type.startsWith('video') ? '▶ 영상' : '불러오는 중…';
+    slides.set(i, { box });
+    $('vStage').append(box);
+  }
+  slides.forEach((s, i) => { const img = s.box.querySelector('img'); if (img) img.style.transform = ''; s.box.classList.toggle('now', i === vAt); });
+  place();
+  (async () => { for (const i of [vAt, vAt + 1, vAt - 1]) if (slides.has(i)) await fillSlide(i); })().catch(() => {});
 }
-const tryViewer = () => drawViewer().catch(() => { closeViewer(); alert('파일을 열지 못했어요'); });
-function openViewer(items, at) { vItems = items; vAt = at; $('viewer').hidden = false; tryViewer(); }
+function openViewer(items, at, drop = null) { vItems = items; vAt = at; vDrop = drop; $('viewer').hidden = false; drawViewer(); }
+function clearSlides() { if (vMove) clearTimeout(vMove.timer); vMove = null; [...slides.keys()].forEach(dropSlide); }
 function closeViewer() {
-  vTurn++;
+  clearSlides();
   $('viewer').hidden = true;
-  $('vStage').textContent = '';
-  if (vUrl) URL.revokeObjectURL(vUrl);
-  vUrl = null;
 }
-const turnTo = n => { if (vItems[vAt + n]) { vAt += n; tryViewer(); } };
+// n장 옆으로 미끄러져 넘어감 (0이면 제자리로)
+function turnTo(n) {
+  landTurn();
+  if (!vItems[vAt + n]) n = 0;
+  const ms = calm.matches ? 0 : 280;
+  place(-n * 1.05 * $('vStage').clientWidth, ms);
+  vMove = { n, timer: setTimeout(landTurn, ms) };
+}
+function landTurn() {
+  if (!vMove) return;
+  const { n, timer } = vMove;
+  clearTimeout(timer);
+  vMove = null;
+  vAt += n;
+  if (n) drawViewer(); else place();
+}
 $('vClose').onclick = closeViewer;
 $('vPrev').onclick = () => turnTo(-1);
 $('vNext').onclick = () => turnTo(1);
+$('vDel').onclick = () => {
+  landTurn();
+  const { id } = vItems[vAt];
+  if (!vDrop(id)) return;
+  vItems = vItems.filter(m => m.id !== id);
+  clearSlides();
+  if (!vItems.length) return closeViewer();
+  vAt = Math.min(vAt, vItems.length - 1);
+  drawViewer();
+};
 $('vDay').onclick = run(async () => { const d = vItems[vAt].d; closeViewer(); closeGallery(); await openDay(d); });
 // 두 손가락으로 확대, 한 손가락으로 옮기기, 두 번 눌러 확대, 확대 안 했을 때 옆으로 밀면 넘기기
 let zoom = { s: 1, x: 0, y: 0 }, grip = null, lastTap = 0;
-const vImg = () => $('vStage').querySelector('img');
+const vImg = () => $('vStage').querySelector('.now img');
 function setZoom(s, x, y) {
   const el = vImg();
   if (!el) return;
@@ -2126,15 +2179,26 @@ function hold(touches) {
   return { two, x: two ? (p[0].x + p[1].x) / 2 : p[0].x, y: two ? (p[0].y + p[1].y) / 2 : p[0].y, gap: two ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0, z: { ...zoom } };
 }
 let press = null; // 한 손가락으로 누르기 시작한 곳
+// 영상 아래쪽의 재생 막대를 만질 때는 넘기지 않음
+const onBar = e => { if (e.target.tagName !== 'VIDEO') return false; const r = e.target.getBoundingClientRect(); return e.touches[0].clientY > r.bottom - 70; };
 $('vStage').addEventListener('touchstart', e => {
+  landTurn();
   grip = hold(e.touches);
-  press = e.touches.length === 1 ? { ...finger(e.touches[0]), flat: zoom.s === 1 } : null;
+  if (e.touches.length > 1 && press && press.way === 'x') place(); // 밀다가 두 손가락이 되면 제자리로
+  press = e.touches.length === 1 ? { ...finger(e.touches[0]), flat: zoom.s === 1 && !onBar(e), at: Date.now() } : null;
 }, { passive: true });
 $('vStage').addEventListener('touchmove', e => {
-  if (!grip || !vImg()) return;
+  if (!grip) return;
   e.preventDefault();
   const now = hold(e.touches);
   if (now.two !== grip.two) { grip = now; return; }
+  if (!grip.two && press && press.flat) {
+    const dx = now.x - press.x, dy = now.y - press.y;
+    if (!press.way && Math.hypot(dx, dy) > 8) press.way = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (press.way === 'x') place(vItems[vAt + (dx < 0 ? 1 : -1)] ? dx : dx / 3); // 끝에서는 조금만 끌려옴
+    return;
+  }
+  if (!vImg()) return;
   const z = grip.z, s = grip.two ? Math.min(6, Math.max(1, z.s * now.gap / grip.gap)) : z.s;
   if (grip.two || z.s > 1) setZoom(s, now.x - (grip.x - z.x) * s / z.s, now.y - (grip.y - z.y) * s / z.s);
 }, { passive: false });
@@ -2142,15 +2206,20 @@ $('vStage').addEventListener('touchend', e => {
   const from = press;
   grip = hold(e.touches);
   press = null;
-  if (e.touches.length || !from || e.target.tagName === 'VIDEO') return;
+  if (e.touches.length || !from) return;
   const p = finger(e.changedTouches[0]), dx = p.x - from.x;
-  if (Math.hypot(dx, p.y - from.y) < 10) {
-    if (Date.now() - lastTap > 350) { lastTap = Date.now(); return; }
-    lastTap = 0;
-    if (zoom.s > 1) setZoom(1, 0, 0);
-    else setZoom(2.5, -p.x * 1.5, -p.y * 1.5);
-  } else if (from.flat && Math.abs(dx) > 60) turnTo(dx < 0 ? 1 : -1);
+  if (from.way === 'x') {
+    // 충분히 밀었거나 빠르게 튕기면 넘김
+    const far = Math.abs(dx) > $('vStage').clientWidth * 0.25, quick = Math.abs(dx) > 30 && Date.now() - from.at < 350;
+    return turnTo(far || quick ? (dx < 0 ? 1 : -1) : 0);
+  }
+  if (e.target.tagName === 'VIDEO' || Math.hypot(dx, p.y - from.y) >= 10) return;
+  if (Date.now() - lastTap > 350) { lastTap = Date.now(); return; }
+  lastTap = 0;
+  if (zoom.s > 1) setZoom(1, 0, 0);
+  else setZoom(2.5, -p.x * 1.5, -p.y * 1.5);
 });
+$('vStage').addEventListener('touchcancel', () => { grip = press = null; if (!vMove) place(); });
 // 아이폰이 확대 금지 설정을 무시하는 경우까지 막음
 document.addEventListener('gesturestart', e => e.preventDefault());
 
@@ -2262,6 +2331,7 @@ const VERSIONS = [
   '버튼·날짜 색을 고르면 앱 전체 색이 함께 바뀜',
   'Face ID나 지문으로 열기',
   '제목과 날짜 글씨체를 하나로',
+  '일기 사진을 작게 모아 보고, 크게 볼 때 밀어서 넘기기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
