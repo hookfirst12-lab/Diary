@@ -1544,7 +1544,7 @@ $('openSearch').onclick = run(async () => {
 $('q').oninput = drawResults;
 $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show('cal'); };
 
-$('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('share').hidden = true; show('settings'); };
+$('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; show('settings'); };
 $('closeSet').onclick = () => show('cal');
 // 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
 for (const [id, close] of [['settings', 'closeSet'], ['search', 'closeSearch'], ['stats', 'closeStats'], ['gallery', 'closeGallery'], ['trash', 'closeTrash']]) {
@@ -1676,6 +1676,82 @@ const askPassword = msg => new Promise(ok => {
   $('ask').querySelector('form').onsubmit = e => { e.preventDefault(); end($('askPw').value); };
   $('askCancel').onclick = () => end(null);
 });
+// 여러 개 중에 고르는 안내창: [[이름, 설명, 값, 흐린 버튼인지]]
+const choose = (msg, list) => new Promise(ok => {
+  $('pickMsg').textContent = msg;
+  $('pickList').replaceChildren(...list.map(([name, info, value, soft]) => {
+    const b = document.createElement('button'), s = document.createElement('small');
+    b.type = 'button';
+    if (soft) b.className = 'sub';
+    s.textContent = info;
+    b.append(name);
+    if (info) b.append(s);
+    b.onclick = () => { $('pick').hidden = true; ok(value); };
+    return b;
+  }));
+  $('pick').hidden = false;
+});
+
+// ---------- 백업 합치기: 지금 일기는 그대로 두고 없는 것만 더함 ----------
+async function mergeBackup(head, take, test) {
+  const read = async o => JSON.parse(dec.decode(await test(await take(o))));
+  await saving.catch(() => {});
+  const have = new Set(await keys('entries')), result = new Map(), wanted = new Map(), count = { add: 0, join: 0, same: 0 };
+  wait('일기를 견주는 중…');
+  for (const o of head.entries) {
+    const old = await read(o), now = have.has(o.k) ? await readEntry(o.k) : null;
+    const oldMedia = old.media || [], need = oldMedia.filter(m => !now || !now.media.some(x => x.id === m.id));
+    if (!now) { result.set(o.k, old); count.add++; }
+    else {
+      const p = now.text.trim(), q = old.text.trim();
+      // 한쪽 글이 다른 쪽에 들어 있으면 긴 쪽을, 서로 다르면 둘 다 남김
+      const text = p.includes(q) ? now.text : q.includes(p) ? old.text : `${now.text.trimEnd()}\n\n── 백업에 있던 글 ──\n${old.text.trim()}`;
+      const mood = now.mood || old.mood || '';
+      if (text === now.text && mood === (now.mood || '') && !need.length) { count.same++; continue; }
+      result.set(o.k, { text, mood, media: [...now.media, ...need] });
+      count.join++;
+    }
+    need.forEach(m => wanted.set(m.id, 1));
+  }
+  // 첨부: 필요한 것만 지금 비밀번호로 다시 잠가서 넣음
+  const stored = new Set(await mediaIds()), added = [];
+  try {
+    for (const [i, o] of head.media.entries()) {
+      wait(`합치는 중… 첨부 ${i + 1}/${head.media.length}\n앱을 닫지 마세요`);
+      const v = await take(o);
+      if (!wanted.has(o.k) || stored.has(o.k)) continue;
+      const locked = await lockData(await test(v));
+      await write(s => s('media').put(locked, mk(o.k)));
+      added.push(o.k);
+    }
+    let dates = null;
+    for (const k of SECRETS) {
+      if (!head[k]) continue;
+      const v = await take(head[k]);
+      if (k !== 'dday') continue;
+      const more = JSON.parse(dec.decode(await test(v))).filter(x => !ddays.some(y => y.name === x.name && y.date === x.date));
+      if (more.length) dates = await lockData(enc.encode(JSON.stringify([...ddays, ...more])));
+    }
+    // 되살아난 첨부는 휴지통에서 뺌 (휴지통을 비울 때 같이 지워지지 않게)
+    const bin = await readTrash(), left = bin.map(t => ({ ...t, entry: { ...t.entry, media: t.entry.media.filter(m => !wanted.has(m.id)) } })).filter(t => t.entry.text.trim() || t.entry.media.length || t.entry.mood);
+    const newBin = JSON.stringify(left) === JSON.stringify(bin) ? null : await lockTrash(left);
+    const rows = [];
+    for (const [d, e] of result) rows.push([d, await lockData(enc.encode(JSON.stringify(e)))]);
+    // 마지막에 한 번에: 전부 성공하거나 지금 일기 그대로
+    await write(s => {
+      rows.forEach(([d, v]) => s('entries').put(v, d));
+      if (dates) s('kv').put(dates, 'dday');
+      if (newBin) s('kv').put(newBin, 'trash');
+    });
+  } catch (err) {
+    if (added.length) await write(s => added.forEach(k => s('media').delete(mk(k)))).catch(() => {});
+    throw err;
+  } finally { wait(); }
+  await loadDdays();
+  await drawCalendar();
+  alert(`합쳤어요. 새로 들어온 날 ${count.add}개, 내용을 더한 날 ${count.join}개, 그대로인 날 ${count.same}개예요.`);
+}
+
 async function readBackup(f) {
   try {
     const u32 = async at => new Uint32Array(await f.slice(at, at + 4).arrayBuffer())[0];
@@ -1708,9 +1784,15 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   }
   const dates = head.entries.map(e => e.k).sort();
   const range = dates.length ? `일기 ${dates.length}개 (${dates[0]} ~ ${dates[dates.length - 1]})` : '일기 0개';
-  if (!confirm(`백업에 든 것: ${range}\n\n${meta ? '지금 앱의 일기를 지우고 이 백업으로 바꿀까요?' : '불러올까요?'}`)) return;
+  const test = v => openData(v, newKey).catch(() => { throw new Error('백업 파일이 손상됐어요. 지금 일기는 그대로 있어요.'); });
+  const how = !meta ? (confirm(`백업에 든 것: ${range}\n\n불러올까요?`) ? 'swap' : null) : await choose(`백업에 든 것\n${range}`, [
+    ...(key ? [['합치기 (추천)', '지금 일기는 그대로 두고, 없는 것만 더해요', 'merge']] : []),
+    ['통째로 바꾸기', key ? '지금 일기를 모두 지우고 백업 내용으로 바꿔요' : '지금 일기를 모두 지워요. 합치려면 먼저 비밀번호로 연 다음 설정에서 불러오세요', 'swap', true],
+    ['취소', '', null, true]]);
+  if (!how) return;
+  if (how === 'merge') return mergeBackup(head, take, test);
+  if (meta && !confirm('지금 앱에 있는 일기를 모두 지우고 바꿀까요? 되돌릴 수 없어요.')) return;
   try {
-    const test = v => openData(v, newKey).catch(() => { throw new Error('백업 파일이 손상됐어요. 지금 일기는 그대로 있어요.'); });
     // 2) 옆에 쌓아두면서 제대로 열리는지 확인
     await saving.catch(() => {});
     wait('불러오는 중…');
@@ -1742,6 +1824,46 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
   await enter();
   alert('불러왔어요.');
 }));
+
+// ---------- 용량 보기 ----------
+const sizeText = n => n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))}KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}MB` : `${(n / 1e9).toFixed(1)}GB`;
+$('openSpace').onclick = run(async () => {
+  const box = $('spaceBox');
+  if (!box.hidden) { box.hidden = true; return; }
+  const kind = new Map(), sum = { image: [0, 0], video: [0, 0], bin: [0, 0] }, files = [];
+  for (const e of await readAll()) for (const m of e.media) kind.set(m.id, [m.type.startsWith('video') ? 'video' : 'image', e.d]);
+  for (const t of await readTrash()) for (const m of t.entry.media) if (!kind.has(m.id)) kind.set(m.id, ['bin']);
+  try {
+    const ids = await mediaIds();
+    for (const [i, id] of ids.entries()) {
+      if (i % 10 === 0) wait(`재는 중… ${i}/${ids.length}`);
+      const n = (await get('media', mk(id))).data.byteLength, [type, d] = kind.get(id) || ['bin'];
+      sum[type][0]++;
+      sum[type][1] += n;
+      if (d) files.push([n, type, d]);
+    }
+  } finally { wait(); }
+  const dl = document.createElement('dl');
+  const line = (name, value, cls) => { const t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = name; v.textContent = value; if (cls) t.className = v.className = cls; dl.append(t, v); };
+  line(`사진 ${sum.image[0]}장`, sizeText(sum.image[1]));
+  line(`영상 ${sum.video[0]}개`, sizeText(sum.video[1]));
+  if (sum.bin[0]) line(`휴지통에 있는 첨부 ${sum.bin[0]}개`, sizeText(sum.bin[1]));
+  line('모두', sizeText(sum.image[1] + sum.video[1] + sum.bin[1]), 'sum');
+  box.replaceChildren(dl);
+  const big = files.sort((p, q) => q[0] - p[0]).slice(0, 3);
+  if (big.length) {
+    const p = document.createElement('p');
+    p.textContent = '제일 큰 파일 (누르면 그날 일기로 가요)';
+    box.append(p, ...big.map(([n, type, d]) => {
+      const b = document.createElement('button'), s = document.createElement('span');
+      s.textContent = `${d} ${type === 'video' ? '영상' : '사진'}`;
+      b.append(s, sizeText(n));
+      b.onclick = run(async () => { await goDay(d); await openDay(d); });
+      return b;
+    }));
+  }
+  box.hidden = false;
+});
 
 // ---------- 휴지통: 30일 보관 ----------
 const DAY = 86400000;
@@ -1992,6 +2114,7 @@ const VERSIONS = [
   '어두운 화면, 기분 이모지 고르기, 일기가 많아도 빠르게',
   '기분을 한 줄로 밀어서 고르기',
   '글꼴 8가지 추가',
+  '백업 합치기, 용량 보기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

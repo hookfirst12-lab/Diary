@@ -313,3 +313,14 @@ input::placeholder,textarea::placeholder{color:var(--mu);opacity:.85}
 #fontMsg{margin:0;font-size:13px;color:var(--mu)}
 #fontMsg:empty{display:none}
 #licBox{margin:0;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow-y:auto}
+
+/* 고르는 안내창, 용량 */
+#pickMsg{margin:0 0 4px;line-height:1.5;white-space:pre-line}
+#pickList{display:flex;flex-direction:column;gap:8px}
+#pickList small{display:block;font-size:12px;opacity:.8;margin-top:2px;line-height:1.4}
+#spaceBox dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:15px}
+#spaceBox dt,#spaceBox dd{margin:0}
+#spaceBox dd{text-align:right}
+#spaceBox .sum{font-weight:600;border-top:1px solid var(--bd);padding-top:6px}
+#spaceBox p{margin:6px 0 0;font-size:13px;color:var(--mu)}
+#spaceBox button{background:var(--sf);color:var(--tx);box-shadow:inset 0 0 0 1px var(--bd);text-align:left;display:flex;justify-content:space-between;gap:10px}
