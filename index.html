@@ -92,7 +92,11 @@
     <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정 따라</option></select></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
     <div class="row"><label for="accent">버튼·날짜 색</label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
-    <div class="row"><label for="font">글꼴</label><select id="font"><option value="">고딕</option><option value="serif">명조</option></select></div>
+    <button id="openFont" class="row go"><span>글꼴<small id="fontNow"></small></span></button>
+    <div id="fontBox" class="inner" hidden>
+      <div id="fontList"></div>
+      <p id="fontMsg" role="status"></p>
+    </div>
     <div class="row"><label for="size">글자 크기</label><select id="size"><option value="14">작게</option><option value="16">보통</option><option value="18">크게</option><option value="20">아주 크게</option></select></div>
   </div>
 
@@ -150,6 +154,8 @@
     <button id="openVer" class="row go"><span>버전 <b id="verNow"></b></span></button>
     <div id="verBox" class="inner" hidden><ol id="verList" reversed></ol></div>
     <button id="checkVer" class="row go"><span>업데이트 확인<small id="verMsg"></small></span></button>
+    <button id="openLic" class="row go">글꼴 저작권</button>
+    <pre id="licBox" class="inner" hidden></pre>
   </div>
 </section>
 <div id="viewer" hidden>
