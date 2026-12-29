@@ -600,8 +600,8 @@ function drawSheet(src) {
     g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
     g.closePath();
   };
-  // 위쪽 모서리만 둥근 종이
-  g.beginPath(); g.moveTo(0, H); g.lineTo(0, 22); g.arcTo(0, 0, 22, 0, 22); g.lineTo(W - 22, 0); g.arcTo(W, 0, W, 22, 22); g.lineTo(W, H); g.closePath();
+  // 모서리가 둥근 종이
+  round(0, 0, W, H, 22);
   g.clip();
   // 바탕: 지금 보이는 배경과 똑같이 그려서 넘기기 시작할 때 티가 안 나게 함
   g.fillStyle = dark ? '#7b858d' : '#fff';
@@ -747,7 +747,7 @@ varying vec2 p; uniform float power;
 void main() {
   float u = max(along(p) - R, 0.0);
   vec2 q = abs(p - size * 0.5) - size * 0.5 + 22.0;
-  float inside = p.y > 40.0 ? 1.0 : 1.0 - smoothstep(-0.5, 0.5, length(max(q, 0.0)) - 22.0);
+  float inside = 1.0 - smoothstep(-0.5, 0.5, length(max(q, 0.0)) - 22.0);
   float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; // 그늘에 띠가 안 생기게
   float dark = 0.30 * exp(-u / (R * 0.45 + 6.0)) + 0.12 * exp(-u / (R * 2.2 + 20.0));
   gl_FragColor = vec4(vec3(0.07, 0.15, 0.22), 1.0) * inside * max(0.0, power * dark + dither * 0.006 * power);
@@ -2424,6 +2424,7 @@ const VERSIONS = [
   '평면 기분 그림 3가지, 설정에서 고르기',
   '달력 사진이 아래 선에 닿지 않게',
   '저장 용량 문구 다듬기',
+  '달력과 미리보기를 따로 떨어진 두 장으로',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
