@@ -91,6 +91,7 @@
     <div class="row"><label for="theme">화면 모드</label><select id="theme"><option value="light">밝게</option><option value="dark">어둡게</option><option value="auto">폰 설정 따라</option></select></div>
     <div class="row"><label for="ink">글자색</label><button id="inkClear" class="mini">기본값</button><input id="ink" type="color" value="#222222"></div>
     <div class="row"><label for="accent">앱 색<small>버튼, 날짜, 상자, 줄이 함께 바뀌어요</small></label><button id="accentClear" class="mini">기본값</button><input id="accent" type="color" value="#9ccbe8"></div>
+    <div class="bgrow"><span>기분 그림</span><div id="moodKinds"></div></div>
     <button id="openFont" class="row go"><span>글꼴<small id="fontNow"></small></span></button>
     <div id="fontBox" class="inner" hidden>
       <div id="fontList"></div>
@@ -111,7 +112,7 @@
       <p>눌러서 수정할 수 있어요. 위의 2개가 달력에 표시돼요.</p>
       <div id="ddList"></div>
     </div>
-    <button id="openMood" class="row go">기분 이모지</button>
+    <button id="openMood" class="row go">기분 고르기</button>
     <div id="moodBox" class="inner" hidden>
       <p>지금 쓰는 기분 (누르면 빠져요)</p>
       <div id="moodNow" class="mpick"></div>

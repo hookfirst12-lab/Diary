@@ -8,6 +8,77 @@ const MOOD_NAMES = {
 };
 const FIRST_MOODS = ['😊', '🥰', '😐', '😢', '😡'];
 let MOODS = [...FIRST_MOODS];
+// ---------- 기분 그림: 직접 그린 평면 얼굴 (일기에는 이모지로 저장하고, 보여줄 때만 그림으로 바꿈) ----------
+const MOOD_KINDS = [['color', '색 평면'], ['yellow', '노란 평면'], ['line', '선 그림'], ['emoji', '이모지']];
+let moodKind = 'color';
+const dotAt = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const both = (l, r) => l + r, two = (y, r) => dotAt(17, y, r) + dotAt(31, y, r);
+const heartAt = (x, y) => `M${x} ${y}l-4.6-4.6a2.9 2.9 0 0 1 4.6-3.4 2.9 2.9 0 0 1 4.6 3.4z`;
+const starAt = x => `M${x} 15.5l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z`;
+// 조각: [선(s)이나 면(f), 색, 모양]. 색 i=먹색 h=빨강 t=눈물 w=흰색 c=볼
+const P = {
+  eyes: ['f', 'i', two(21, 2.6)], low: ['f', 'i', two(23, 2.4)],
+  up: ['s', 'i', 'M13 22q4-5 8 0M27 22q4-5 8 0'], shut: ['s', 'i', 'M13 21q4 4 8 0M27 21q4 4 8 0'],
+  hearts: ['f', 'h', both(heartAt(17, 26), heartAt(31, 26))], stars: ['f', 'i', both(starAt(17), starAt(31))],
+  squeeze: ['s', 'i', 'M13 17l6 4-6 4M35 17l-6 4 6 4'], mad: ['s', 'i', 'M12 16l8 4M36 16l-8 4'], worry: ['s', 'i', 'M13 18l6-2M35 18l-6-2'],
+  smile: ['s', 'i', 'M16 29q8 8 16 0'], tiny: ['s', 'i', 'M20 31q4 3 8 0'], flat: ['s', 'i', 'M17 32h14'], frown: ['s', 'i', 'M17 34q7-6 14 0'],
+  big: ['f', 'i', 'M15 28h18q-1 10-9 10t-9-10z'], oh: ['f', 'i', 'M24 28.6c5 0 5 8.8 0 8.8s-5-8.8 0-8.8z'], nap: ['f', 'i', dotAt(24, 32, 2.4)],
+  yawn: ['f', 'i', 'M24 27c7.4 0 7.4 12 0 12s-7.4-12 0-12z'], wave: ['s', 'i', 'M16 33q2-3 4 0t4 0 4 0 4 0'],
+  blush: ['f', 'c', both(dotAt(11.5, 28, 3), dotAt(36.5, 28, 3))], tear: ['f', 't', 'M34 26q5 6 0 8-5-2 0-8z'], sweat: ['f', 't', 'M38 10q5 6 0 8-5-2 0-8z'],
+  glint: ['f', 'w', both(dotAt(18.2, 19.6, 1.4), dotAt(32.2, 19.6, 1.4))],
+};
+const FACES = {
+  '😊': ['#ffd97a', P.up, P.smile, P.blush], '🥰': ['#ffc2cf', P.hearts, P.smile], '😐': ['#e3dccd', P.eyes, P.flat], '😢': ['#a9cdec', P.worry, P.low, P.frown, P.tear], '😡': ['#f5a08c', P.mad, P.low, P.frown],
+  '🤩': ['#ffcf9e', P.stars, P.big], '😴': ['#c9c3e6', P.shut, P.nap, ['s', 'i', 'M33 7h6l-6 7h6']], '😌': ['#bfe0c2', P.shut, P.smile, P.blush], '😆': ['#ffe48f', P.squeeze, P.big],
+  '🥳': ['#f3bfe0', P.up, P.big, ['f', 'h', 'M30 2l15 3-8 12z'], ['f', 'w', dotAt(37.5, 7.5, 1.7)]],
+  '😎': ['#a5d8cf', ['f', 'i', 'M10 17h12v4a6 6 0 0 1-12 0zM26 17h12v4a6 6 0 0 1-12 0z'], ['s', 'i', 'M10 17.4h28'], P.smile],
+  '🥹': ['#ffdcb4', ['f', 'i', two(21.5, 4.2)], P.glint, P.tiny, ['f', 't', 'M12 27q4 3 9 0-4 5-9 0zM27 27q5 3 9 0-5 5-9 0z']],
+  '🙏': ['#f0dcae', P.shut, P.tiny, ['f', 'h', heartAt(37, 43)]],
+  '💪': ['#ffbd8a', ['f', 'h', 'M4.6 16Q24 7 43.4 16l-1.5-4.6Q24 3.500 6.100 11.400z'], P.eyes, P.smile],
+  '😋': ['#ffd0a0', P.up, P.smile, ['f', 'h', 'M25 32.600q4-.4 6-2.200 1.600 6-2.200 6.600-3.200.2-3.800-4.400z']],
+  '🤔': ['#d5dcae', P.eyes, ['s', 'i', 'M27 14q4-3 8 0M12.500 17h7'], ['s', 'i', 'M19 33l9-2']],
+  '😰': ['#bcd6e6', P.worry, P.low, P.wave, P.sweat], '😔': ['#a6b9d6', P.worry, ['s', 'i', 'M13 22q4 4 8 0M27 22q4 4 8 0'], P.frown],
+  '😤': ['#f0b9a6', P.mad, ['s', 'i', 'M14 24h6M28 24h6'], P.flat, ['s', 'w', 'M13 37q-4 1-6 4M35 37q4 1 6 4']],
+  '😳': ['#ffc9bd', ['f', 'w', two(21, 5)], ['f', 'i', two(21, 2.2)], ['s', 'i', 'M21 33h6'], P.blush],
+  '😮': ['#b8e0e0', P.eyes, P.oh], '🥱': ['#d9cfbf', P.shut, P.yawn],
+  '🤒': ['#c6dfb0', P.worry, P.low, P.flat, ['s', 'h', 'M28 32l10 5']], '🫠': ['#dbd5ee', ['s', 'i', 'M13 19h8M27 19h8'], ['f', 'i', two(21.5, 2)], P.wave],
+};
+const INKS = {
+  color: { i: '#4a4038', h: '#e0566f', t: '#5b9fd6', w: '#ffffff', c: '#e0566f' }, yellow: { i: '#5a4524', h: '#e0566f', t: '#5fa9e0', w: '#ffffff', c: '#e0566f' }, line: { i: '#3c4a56', h: '#e58a9a', t: '#7db4dd', w: '#dfe5e9', c: '#e58a9a' },
+};
+// 이모지를 고른 방식의 그림으로 (그림이 없는 이모지는 글자 그대로)
+function moodPic(face, kind = moodKind) {
+  const parts = FACES[face], ink = INKS[kind];
+  if (!parts || !ink) return document.createTextNode(face);
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48');
+  svg.setAttribute('class', 'moodpic');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', MOOD_NAMES[face]);
+  const add = (d, fill, stroke, width, see = 1) => {
+    const p = document.createElementNS(ns, 'path');
+    for (const [k, v] of [['d', d], ['fill', fill || 'none'], ['stroke', stroke || 'none'], ['stroke-width', width || 0], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['opacity', see]]) p.setAttribute(k, v);
+    svg.append(p);
+  };
+  if (kind === 'line') add(dotAt(24, 24, 21), '#ffffff', ink.i, 2.2);
+  else add(dotAt(24, 24, 22), kind === 'yellow' ? '#ffd76e' : parts[0]);
+  for (const [how, c, d] of parts.slice(1)) add(d, how === 'f' && ink[c], how === 's' && ink[c], 2.4, c === 'c' ? 0.4 : 1);
+  return svg;
+}
+async function applyMoodKind() {
+  const v = await get('kv', 'moodpic');
+  moodKind = MOOD_KINDS.some(x => x[0] === v) ? v : 'color';
+  $('moodKinds').replaceChildren(...MOOD_KINDS.map(([id, name]) => {
+    const b = document.createElement('button'), row = document.createElement('span'), t = document.createElement('small');
+    row.append(moodPic('😊', id), moodPic('😢', id));
+    t.textContent = name;
+    b.append(row, t);
+    b.className = id === moodKind ? 'on' : '';
+    b.setAttribute('aria-pressed', id === moodKind);
+    b.onclick = run(async () => { await write(s => s('kv').put(id, 'moodpic')); await loadMoods(); await drawCalendar(); });
+    return b;
+  }));
+}
 let ddays = [], shareKind = 'backup';
 
 // ---------- 저장소(IndexedDB): 아이폰 안의 작은 데이터베이스 ----------
@@ -425,7 +496,7 @@ async function monthCells(y, m, todo) {
     for (const [d, b] of jobs) {
       if (!has.has(d)) continue;
       const e = await readEntry(d), photo = e.media.find(x => x.type.startsWith('image'));
-      if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; mark(b, 'mface', e.mood); }
+      if (e.mood) { b.classList.add('mood'); b.dataset.mood = e.mood; mark(b, 'mface', ''); b.lastChild.append(moodPic(e.mood)); }
       else if (!photo) { b.classList.add('has'); mark(b, 'dot', ''); }
       if (photo && photo.thumb) addThumb(b, photo.thumb);
       else if (photo && todo) todo.push([d, photo, b]);
@@ -473,7 +544,8 @@ async function select(d) {
   $('pvImg').hidden = !pvUrl;
   if (pvUrl) $('pvImg').src = pvUrl; else $('pvImg').removeAttribute('src');
   const line = $('pvDate'), more = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; line.append(x); };
-  line.textContent = md(d) + (e.mood ? ' ' + e.mood : '');
+  line.textContent = md(d);
+  if (e.mood) line.append(' ', moodPic(e.mood));
   if (holiday(d)) more(holiday(d), 'hol');
   const marks = [...ddays.filter(x => x.date === d).map(x => x.name), ...special(d)];
   if (marks.length) more('❤️ ' + marks.join(', '), 'mark');
@@ -557,6 +629,19 @@ function drawSheet(src) {
         round(x, y, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0); g.clip();
         const side = Math.max(r.width, r.height);
         g.drawImage(el, x + r.width / 2 - side / 2, y + r.height / 2 - side / 2, side, side);
+        g.restore();
+        return;
+      }
+      if (el.classList.contains('moodpic')) {
+        g.save();
+        g.translate(x, y); g.scale(r.width / 48, r.height / 48);
+        g.lineCap = g.lineJoin = 'round';
+        for (const p of el.children) {
+          const v = n => p.getAttribute(n), d = new Path2D(v('d'));
+          g.globalAlpha = see * v('opacity');
+          if (v('fill') !== 'none') { g.fillStyle = v('fill'); g.fill(d); }
+          if (v('stroke') !== 'none') { g.strokeStyle = v('stroke'); g.lineWidth = v('stroke-width'); g.stroke(d); }
+        }
         g.restore();
         return;
       }
@@ -1011,7 +1096,7 @@ $('undo').onclick = () => {
 function moodButton(face, act) {
   const b = document.createElement('button'), name = document.createElement('small');
   name.textContent = MOOD_NAMES[face] || '';
-  b.append(face, name);
+  b.append(moodPic(face), name);
   b.onclick = act;
   return b;
 }
@@ -1044,6 +1129,7 @@ function showMood() {
   moodEdges();
 }
 async function loadMoods() {
+  await applyMoodKind();
   const v = await get('kv', 'moods');
   MOODS = v && v.length ? v : [...FIRST_MOODS];
   const set = list => run(async () => {
@@ -1377,7 +1463,7 @@ async function drawStats() {
     n.textContent = count[i] + '일';
     const label = document.createElement('div'), name = document.createElement('small');
     name.textContent = MOOD_NAMES[face] || '';
-    label.append(face, name);
+    label.append(moodPic(face), name);
     row.append(label, bar, n);
     $('bars').append(row);
   });
@@ -1651,7 +1737,8 @@ function drawResults() {
   const more = from => found.slice(from, from + 60).forEach(e => {
     const b = document.createElement('button'), title = document.createElement('b'), body = document.createElement('span');
     const text = e.text.normalize('NFC').trim(), at = Math.max(0, norm(text).indexOf(words[0]) - 20);
-    title.textContent = `${e.d} ${e.mood || ''}`;
+    title.textContent = `${e.d} `;
+    if (e.mood) title.append(moodPic(e.mood));
     paintText(body, (at ? '…' : '') + text.slice(at, at + 90) + (text.length > at + 90 ? '…' : ''), words);
     b.append(title, body);
     b.onclick = run(() => openDay(e.d));
@@ -1766,7 +1853,7 @@ $('backup').onclick = run(async () => {
       const v = await get('kv', k);
       if (v) head[k] = await add(v);
     }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods']) head[k] = await get('kv', k);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic']) head[k] = await get('kv', k);
     const json = enc.encode(JSON.stringify(head));
     await out.add(json);
     await out.add(new Uint32Array([json.length]));
@@ -1941,7 +2028,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
       await write(s => s('media').put(v, newMeta.ns + o.k));
     }
     for (const k of SECRETS) if (head[k]) { const v = await take(head[k]); await test(v); rows.push(['kv', k, v]); }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods']) if (head[k]) rows.push(['kv', k, head[k]]);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic']) if (head[k]) rows.push(['kv', k, head[k]]);
     // 3) 바꿔치기: 전부 성공하거나 지금 일기 그대로
     await write(s => {
       s('kv').clear();
@@ -2027,7 +2114,8 @@ async function drawTrash() {
     const box = document.createElement('div'), title = document.createElement('b'), left = document.createElement('small'), text = document.createElement('p');
     const row = document.createElement('div'), back = document.createElement('button'), del = document.createElement('button');
     box.className = 'tr';
-    title.textContent = `${t.d} ${t.entry.mood || ''} `;
+    title.textContent = `${t.d} `;
+    if (t.entry.mood) title.append(moodPic(t.entry.mood), ' ');
     left.textContent = `${t.entry.cut ? '지우기 전 글 · ' : ''}${Math.max(1, Math.ceil(30 - (Date.now() - t.at) / DAY))}일 남음`;
     text.textContent = [t.entry.text.trim().slice(0, 80), t.entry.media.length && `첨부 ${t.entry.media.length}개`].filter(Boolean).join(' · ');
     back.textContent = '되살리기';
@@ -2333,6 +2421,7 @@ const VERSIONS = [
   '제목과 날짜 글씨체를 하나로',
   '일기 사진을 작게 모아 보고, 크게 볼 때 밀어서 넘기기',
   '휴지통 비우기를 위쪽으로',
+  '평면 기분 그림 3가지, 설정에서 고르기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
