@@ -247,6 +247,8 @@ function holidays(y) {
   for (const d in EXTRA) if (d.startsWith(y + '-') && !map.has(d)) map.set(d, EXTRA[d]);
   return holCache[y] = map;
 }
+// 좁은 칸에 들어가게 줄인 이름
+const shortHol = name => name.startsWith('대체') ? '대체공휴일' : name.endsWith('선거일') ? '선거일' : name === '새해 첫날' ? '새해' : name;
 const holiday = d => holidays(Number(d.slice(0, 4))).get(d) || '';
 
 const md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
@@ -269,7 +271,13 @@ async function monthCells(y, m, todo) {
     b.dataset.d = d;
     const hol = holiday(d);
     if (hol || cells.length % 7 === 0) b.classList.add('red');
-    if (hol) b.setAttribute('aria-label', `${md(d)} ${hol}`);
+    if (hol) {
+      b.setAttribute('aria-label', `${md(d)} ${hol}`);
+      const t = document.createElement('small');
+      t.className = 'hname';
+      t.textContent = shortHol(hol);
+      b.append(t);
+    }
     if (d === ymd(new Date())) b.classList.add('today');
     if (d === pick) b.classList.add('sel');
     if (special(d).length) { b.classList.add('heart'); mark(b, 'hrt', '❤️'); }
@@ -1817,6 +1825,7 @@ const VERSIONS = [
   '달력 넘기는 모양, 공휴일, 오늘 버튼, 두 번 눌러 일기 열기, 밀어서 닫기',
   '달력 한 장이 종이처럼 부드럽게 휘며 넘어가기',
   '잡은 위치에 따라 말리는 종이와 종이 질감',
+  '공휴일 이름 표시, 빨간 날은 골라도 빨갛게',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

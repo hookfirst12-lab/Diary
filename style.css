@@ -260,3 +260,11 @@ body{overflow-x:clip}
   #settings,#search,#stats,#gallery,#trash{--pt:calc(env(safe-area-inset-top) + 28px)}
   #editor{top:calc(env(safe-area-inset-top) + 24px)}
 }
+
+/* 빨간 날을 고르면 파란 동그라미 대신 빨간 동그라미 */
+.days .red.sel .num,#cal.light .days .red.sel .num{background:#d1402f;color:#fff}
+.days .red.today .num{box-shadow:inset 0 0 0 2px #d1402f}
+/* 날짜 밑 공휴일 이름 */
+.hname{flex:none;max-width:100%;margin-top:1px;font-size:9.5px;line-height:12px;color:#c23a2a;white-space:nowrap;overflow:hidden}
+#cal.light .hname{color:#ffb0a5}
+.days .pic .hname~.mface{top:min(calc(100% - 18px),79px)}
