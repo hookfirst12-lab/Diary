@@ -436,3 +436,15 @@ section>header>#emptyTrash{color:#c23a2a}
 #moodKinds span{display:flex;justify-content:center;gap:3px;height:27px}
 #moodKinds small{display:block;margin-top:5px;font-size:12px;line-height:15px}
 .days .mface .moodpic{width:1.4em;height:1.4em;margin-top:-1px}
+
+/* ----- 달력 칸: 공휴일·기념일 이름이 있어도 사진 아래에 여백 ----- */
+.days .num{width:28px;height:28px;line-height:28px}
+.days .mface,.days .dot{margin-top:7px}
+.days .hname,.dtag{margin-top:0}
+.days .hname~.mface,.days .dtag~.mface{margin-top:4px}
+.days .pic{padding-bottom:6px}
+.days .thumb{margin-top:4px}
+.days .pic .hname~.thumb,.days .pic .dtag~.thumb{margin-top:2px}
+.days .pic .mface{margin:0;top:min(calc(100% - 26px),64px)}
+.days .pic .hname~.mface,.days .pic .dtag~.mface{top:min(calc(100% - 26px),74px)}
+#spaceBox dl{column-gap:0}

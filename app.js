@@ -2050,7 +2050,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
 }));
 
 // ---------- 용량 보기 ----------
-const sizeText = n => n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))}KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}MB` : `${(n / 1e9).toFixed(1)}GB`;
+const sizeText = n => !n ? '0KB' : n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))}KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}MB` : `${(n / 1e9).toFixed(1)}GB`;
 $('openSpace').onclick = run(async () => {
   const box = $('spaceBox');
   if (!box.hidden) { box.hidden = true; return; }
@@ -2060,7 +2060,7 @@ $('openSpace').onclick = run(async () => {
   try {
     const ids = await mediaIds();
     for (const [i, id] of ids.entries()) {
-      if (i % 10 === 0) wait(`재는 중… ${i}/${ids.length}`);
+      if (i % 10 === 0) wait(`확인하는 중… ${i}/${ids.length}`);
       const n = (await get('media', mk(id))).data.byteLength, [type, d] = kind.get(id) || ['bin'];
       sum[type][0]++;
       sum[type][1] += n;
@@ -2072,12 +2072,12 @@ $('openSpace').onclick = run(async () => {
   line(`사진 ${sum.image[0]}장`, sizeText(sum.image[1]));
   line(`영상 ${sum.video[0]}개`, sizeText(sum.video[1]));
   if (sum.bin[0]) line(`휴지통에 있는 첨부 ${sum.bin[0]}개`, sizeText(sum.bin[1]));
-  line('모두', sizeText(sum.image[1] + sum.video[1] + sum.bin[1]), 'sum');
+  line('합계', sizeText(sum.image[1] + sum.video[1] + sum.bin[1]), 'sum');
   box.replaceChildren(dl);
   const big = files.sort((p, q) => q[0] - p[0]).slice(0, 3);
   if (big.length) {
     const p = document.createElement('p');
-    p.textContent = '제일 큰 파일 (누르면 그날 일기로 가요)';
+    p.textContent = '용량이 큰 파일 (누르면 그날 일기로 이동해요)';
     box.append(p, ...big.map(([n, type, d]) => {
       const b = document.createElement('button'), s = document.createElement('span');
       s.textContent = `${d} ${type === 'video' ? '영상' : '사진'}`;
@@ -2422,6 +2422,8 @@ const VERSIONS = [
   '일기 사진을 작게 모아 보고, 크게 볼 때 밀어서 넘기기',
   '휴지통 비우기를 위쪽으로',
   '평면 기분 그림 3가지, 설정에서 고르기',
+  '달력 사진이 아래 선에 닿지 않게',
+  '저장 용량 문구 다듬기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
