@@ -2724,6 +2724,7 @@ const VERSIONS = [
   '확인하는 창도 앱 색에 맞춤',
   '목표: 일기 쓰며 체크하고, 달성률이나 개수로 보기',
   '목표를 옆으로 밀어서 보기, 매주 습관은 52주 중 지킨 주로 표시',
+  '업데이트 안내 문구를 간단하게',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {
