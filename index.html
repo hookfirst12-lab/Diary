@@ -29,7 +29,7 @@
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
   <div id="topRow"><div id="ddays"></div><button id="today" aria-label="오늘로 가기">오늘</button></div>
-  <button id="goalLine" hidden></button>
+  <div id="goalLine" hidden></div>
   <div id="stage"><div class="card">
   <header>
     <h2><button id="month" aria-label="연도와 달 고르기"></button></h2>
@@ -91,9 +91,9 @@
   <div id="goalList"></div>
   <button id="goalAdd"></button>
   <div id="goalForm" hidden>
-    <select id="gKind" aria-label="목표 종류"><option value="count">횟수 채우기 (책 24권)</option><option value="week">매주 습관 (일주일에 3번)</option><option value="once">한 번 이루기 (면허 따기)</option></select>
+    <select id="gKind" aria-label="목표 종류"><option value="count">횟수 채우기 (예: 책 10권)</option><option value="week">매주 습관 (예: 주 3번 운동)</option><option value="once">한 번 이루기 (예: 면허 따기)</option></select>
     <input id="gName" type="text" maxlength="12" aria-label="목표 이름">
-    <div id="gNumBox" class="gset"><input id="gNum" type="number" inputmode="numeric" min="1" max="9999" placeholder="목표 숫자 (예: 24)" aria-label="목표 숫자"><input id="gUnit" type="text" maxlength="3" placeholder="단위 (권)" aria-label="단위"></div>
+    <div id="gNumBox" class="gset"><input id="gNum" type="number" inputmode="numeric" min="1" max="9999" placeholder="목표 숫자 (예: 10)" aria-label="목표 숫자"><input id="gUnit" type="text" maxlength="3" placeholder="단위 (예: 권)" aria-label="단위"></div>
     <div id="gWeekBox" class="gset"><select id="gWeek" aria-label="일주일에 몇 번"><option value="1">일주일에 1번</option><option value="2">일주일에 2번</option><option value="3">일주일에 3번</option><option value="4">일주일에 4번</option><option value="5">일주일에 5번</option><option value="6">일주일에 6번</option><option value="7">매일</option></select></div>
     <button id="gSave"></button>
     <button id="gCancel" class="sub">취소</button>

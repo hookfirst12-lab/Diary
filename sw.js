@@ -1,9 +1,9 @@
 // 앱 화면 파일을 폰에 보관해서 인터넷이 없어도 열리게 함 (일기는 여기 없음)
-const NAME = 'diary-v51';
+const NAME = 'diary-v52';
 // 큰 업데이트를 낼 때만 BIG을 1 올리고 NOTE에 무엇이 바뀌는지 적음 → 쓰는 사람에게 업데이트할지 물어봄.
 // BIG이 그대로면 묻지 않고 다음에 열 때 조용히 바뀜
-const BIG = 2;
-const NOTE = '목표를 세우고 일기 쓰면서 체크할 수 있어요.\n달성률이나 개수로 볼 수 있어요.';
+const BIG = 3;
+const NOTE = '새해 목표 세우고 일기에서 체크하기\n달력 위 목표는 옆으로 밀어서 보기\n매주 습관은 1년 52주로 계산하기';
 const VER = Number(NAME.split('-v')[1]);
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.png', 'myeongjo.woff', 'hand.woff', 'watercolor.jpg', 'bg-pink.jpg', 'bg-forest.jpg', 'bg-sunset.jpg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME)
