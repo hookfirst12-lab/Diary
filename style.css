@@ -131,8 +131,8 @@ textarea{min-height:35vh;resize:vertical;line-height:32px;padding:0 12px;backgro
 #keep{margin:10px 6px 0;font-size:13px}
 
 /* ===== 휴지통, 사진 모아보기, 크게 보기, 안내창 ===== */
-#gallery,#trash{display:flex;flex-direction:column;gap:12px;min-height:100vh;background:rgba(var(--sh),.94)}
-@media (display-mode:standalone){#gallery,#trash{padding-top:calc(env(safe-area-inset-top) + 28px)}}
+#gallery,#trash,#goals{display:flex;flex-direction:column;gap:12px;min-height:100vh;background:rgba(var(--sh),.94)}
+@media (display-mode:standalone){#gallery,#trash,#goals{padding-top:calc(env(safe-area-inset-top) + 28px)}}
 #galMsg,#trashMsg{margin:0 4px;font-size:14px;color:var(--mu)}
 #galGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #galGrid button{position:relative;padding:0;border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--soft);color:var(--tx)}
@@ -253,11 +253,11 @@ textarea{line-height:var(--lh,27px);background-image:linear-gradient(transparent
 #editor>*{flex:none}
 #editor>header{position:sticky;top:0;z-index:3;margin:0 -16px;padding:12px 16px 8px;background:var(--sf)}
 /* 닫기와 제목은 위에 고정 */
-#settings,#search,#stats,#gallery,#trash{--pt:calc(env(safe-area-inset-top) + 16px);padding-top:0}
-#settings>header:first-child,#search>header:first-child,#stats>header:first-child,#gallery>header:first-child,#trash>header:first-child{position:sticky;top:0;z-index:4;margin:0 -16px;padding:var(--pt) 16px 8px;background:rgb(var(--sh))}
+#settings,#search,#stats,#gallery,#trash,#goals{--pt:calc(env(safe-area-inset-top) + 16px);padding-top:0}
+#settings>header:first-child,#search>header:first-child,#stats>header:first-child,#gallery>header:first-child,#trash>header:first-child,#goals>header:first-child{position:sticky;top:0;z-index:4;margin:0 -16px;padding:var(--pt) 16px 8px;background:rgb(var(--sh))}
 body{overflow-x:clip}
 @media (display-mode:standalone){
-  #settings,#search,#stats,#gallery,#trash{--pt:calc(env(safe-area-inset-top) + 28px)}
+  #settings,#search,#stats,#gallery,#trash,#goals{--pt:calc(env(safe-area-inset-top) + 28px)}
   #editor{top:calc(env(safe-area-inset-top) + 24px)}
 }
 
@@ -391,7 +391,7 @@ section>header>#save{background:var(--accent,#9ccbe8);color:var(--on-accent,#222
 .sec #keep{margin:10px 6px 0}
 .mini.strong{background:var(--sf);color:var(--tx)}
 #settings{background:rgba(var(--sh),.97)}
-#search,#stats,#gallery,#trash{background:rgba(var(--sh),.97)}
+#search,#stats,#gallery,#trash,#goals{background:rgba(var(--sh),.97)}
 
 /* ----- 연·월 고르기: 고른 달에만 색 ----- */
 #jump .sheet{max-width:320px;border-radius:22px;padding:16px 16px 10px;gap:10px}
@@ -464,3 +464,42 @@ section>header>#emptyTrash{color:#c23a2a}
 #pick{z-index:30}
 #pickList .danger{background:#fbeceb;color:#c23a2a;font-weight:600}
 :root[data-theme=dark] #pickList .danger{background:#48302f;color:#ff9d90}
+
+/* ----- 목표 ----- */
+#goalLine{display:flex;gap:14px;flex:none;margin:0 20px 9px;padding:0;background:none;border-radius:0;color:var(--mu);font-size:13px;text-align:left}
+#goalLine>span{flex:1;min-width:0;max-width:50%}
+#goalLine em{display:flex;align-items:baseline;gap:5px;font-style:normal;white-space:nowrap}
+#goalLine em span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#goalLine b{flex:none;font:600 14px var(--title);color:var(--tx)}
+#goalLine i{display:block;height:4px;margin-top:4px;border-radius:9px;background:rgba(var(--sh),.95);overflow:hidden}
+#goalLine i::before{content:"";display:block;width:var(--w);height:100%;border-radius:9px;background:var(--link)}
+#cal.photo #goalLine{margin:0 14px 9px;padding:6px 10px 8px;border-radius:14px;background:rgba(var(--sh),.72)}
+#goalToday small{display:block;margin:0 2px 7px;font-size:13px;color:var(--mu)}
+#goalToday div{display:flex;flex-wrap:wrap;gap:8px}
+#goalToday button{padding:9px 14px;border-radius:99px;background:var(--soft);color:var(--tx);font-size:14px}
+#goalToday button.on{background:var(--accent,#9ccbe8);color:var(--on-accent,#222)}
+#goalList{display:flex;flex-direction:column;gap:12px}
+#goalEmpty{margin:18px 6px;text-align:center;color:var(--mu);line-height:1.6;word-break:keep-all}
+.goal{padding:14px 16px 15px;border-radius:18px;background:var(--soft)}
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gtop b{flex:none;font:600 20px var(--title)}
+.gname{flex:1;min-width:0;padding:4px 0;background:none;color:var(--tx);text-align:left;font-weight:600;font-size:calc(var(--fs,16px) + 1px);overflow-wrap:anywhere}
+.goal p{margin:0;color:var(--mu);font-size:14px;line-height:1.5;word-break:keep-all}
+.gcount{display:flex;align-items:center;gap:10px;margin:8px 0}
+.gcount button{flex:none;width:38px;height:38px;padding:0;border-radius:50%;background:var(--sf);color:var(--tx);font-size:20px;line-height:1}
+.gbar{position:relative;flex:1;height:10px;border-radius:9px;background:var(--line)}
+.gbar::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:9px;background:var(--accent,#9ccbe8)}
+.gbar i{position:absolute;top:-4px;width:2px;height:18px;margin-left:-1px;border-radius:2px;background:var(--tx);opacity:.55}
+.gweek{display:flex;gap:6px;margin:8px 0 9px}
+.gweek button{flex:1;min-width:0;height:38px;padding:0;border-radius:11px;background:var(--sf);color:var(--mu);font-size:14px}
+.gweek button.on{background:var(--accent,#9ccbe8);color:var(--on-accent,#222)}
+.goal button:disabled{opacity:.45}
+.tick{flex:none;width:38px;height:38px;padding:0;border-radius:50%;background:var(--sf);box-shadow:inset 0 0 0 2px var(--bd);font-weight:700}
+.tick.on{background:var(--accent,#9ccbe8);color:var(--on-accent,#222);box-shadow:none}
+#goalAdd{background:none;color:var(--link)}
+#goalForm{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:var(--soft)}
+#goalForm input,#goalForm select{width:100%;min-width:0;min-height:46px;margin:0;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf);color:var(--tx);font-size:max(16px,var(--fs,16px))}
+#goalForm .sub{background:var(--sf)}
+.gset{display:flex;gap:8px}.gset #gUnit{flex:0 0 38%}
+.gdel{padding:8px;background:none;color:#c23a2a;font-size:14px}
+:root[data-theme=dark] .gdel{color:#ff9d90}

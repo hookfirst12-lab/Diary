@@ -132,7 +132,7 @@ const readEntry = async d => {
 };
 
 function show(id) {
-  ['lock', 'cal', 'editor', 'settings', 'search', 'stats', 'gallery', 'trash'].forEach(s => $(s).hidden = s !== id && !(s === 'cal' && id === 'editor'));
+  ['lock', 'cal', 'editor', 'settings', 'search', 'stats', 'gallery', 'trash', 'goals'].forEach(s => $(s).hidden = s !== id && !(s === 'cal' && id === 'editor'));
   $('dim').hidden = id !== 'editor';
   scrollTo(0, 0);
 }
@@ -163,7 +163,7 @@ async function dropStray() {
   const stray = (await keys('media')).filter(k => !mine(k, ns));
   if (stray.length) await write(s => stray.forEach(k => s('media').delete(k)));
 }
-const SECRETS = ['bg', 'dday', 'trash']; // kv 안에서 암호화해 두는 것들
+const SECRETS = ['bg', 'dday', 'trash', 'goal']; // kv 안에서 암호화해 두는 것들
 
 // ---------- 잠금 ----------
 const NO_PW = 'no-password'; // 비밀번호를 끄면 누구나 여는 고정 열쇠를 씀
@@ -198,6 +198,7 @@ async function enter() {
   await applyFont();
   await applyOrig();
   await loadDdays();
+  await loadGoals();
   await dropStray();
   await purgeTrash();
   drawPwMenu();
@@ -1065,6 +1066,7 @@ async function openDay(d, from) {
   day = d; media = list; dirty = false; mood = e.mood || '';
   $('status').textContent = '';
   drawMoods();
+  drawGoalToday();
   $('dateTitle').textContent = `${longDay(d)} (${dow(d)})`;
   $('text').value = e.text;
   resetUndo(e.text);
@@ -1654,6 +1656,216 @@ $('ddAdd').onclick = run(async () => {
   editDday();
 });
 
+// ---------- 목표: 일기와 따로 암호화해서 보관. 한 날은 log에 { 날짜: 횟수 }로 적음 ----------
+// kind: count(횟수 채우기), week(매주 몇 번), once(한 번 이루기). from: 목표를 세운 날(그 전은 달성률에 넣지 않음)
+let goals = [], goalShow = 'pct', goalBar = true, goalYear = 0, goalFrom = 'cal', goalEdit = null;
+const MAX_GOALS = 5;
+const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
+const dayOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
+const monday = n => n - (n + 3) % 7; // 1970-01-01은 목요일
+const doneSum = (g, a, b) => Object.entries(g.log).reduce((n, [d, c]) => dayNum(d) >= a && dayNum(d) <= b ? n + c : n, 0);
+const pctText = r => (r < 1 ? Math.min(99, Math.round(r * 100)) : Math.round(r * 100)) + '%'; // 다 하기 전에 100%로 보이지 않게
+const goalsOf = y => goals.filter(g => g.year === y);
+// 12월에 올해 목표가 없으면 내년 목표를 보여줌
+function mainYear() {
+  const t = new Date(), y = t.getFullYear();
+  return !goalsOf(y).length && (t.getMonth() === 11 || goalsOf(y + 1).length) ? y + 1 : y;
+}
+// 지금 상태: rate(0~1), pct·num(보여줄 글자), week(이번 주 횟수), pace(지금쯤이면 채웠을 비율)
+function goalState(g) {
+  const first = dayNum(`${g.year}-01-01`), last = dayNum(`${g.year}-12-31`), today = dayNum(ymd(new Date()));
+  const start = Math.min(Math.max(first, dayNum(g.from)), ...Object.keys(g.log).map(dayNum)), now = Math.min(today, last);
+  const sum = doneSum(g, first, last), soon = today < first, over = today > last;
+  if (g.kind === 'once') return { rate: sum ? 1 : 0, num: sum ? '이룸' : '아직', pct: sum ? '100%' : '0%', full: !!sum, soon, over, left: last - today };
+  if (g.kind === 'count') {
+    const rate = Math.min(1, sum / g.goal), pace = soon ? 0 : Math.min(1, (now - start + 1) / (last - start + 1));
+    return { rate, sum, pace, want: Math.floor(g.goal * pace), pct: pctText(sum / g.goal), num: `${sum}/${g.goal}${g.unit}`, full: sum >= g.goal, soon, over };
+  }
+  // 매주: 끝난 온전한 주는 모두 세고, 이번 주나 며칠뿐인 주는 지켰을 때만 셈
+  let kept = 0, all = 0;
+  for (let m = monday(start); m <= now; m += 7) {
+    const a = Math.max(m, start), b = Math.min(m + 6, last), ok = doneSum(g, a, b) >= g.goal;
+    if (ok) kept++;
+    if (ok || (a === m && b === m + 6 && m + 6 < today)) all++;
+  }
+  const week = soon || over ? 0 : doneSum(g, Math.max(monday(today), first), Math.min(monday(today) + 6, last));
+  return { rate: all ? kept / all : 0, kept, all, week, pct: all ? pctText(kept / all) : soon ? '0%' : '첫 주', num: over ? `${kept}/${all}주` : `이번 주 ${week}/${g.goal}`, soon, over };
+}
+async function loadGoals() {
+  goalBar = await get('kv', 'goalbar') !== 'off';
+  goalShow = await get('kv', 'goalnum') || 'pct';
+  $('goalBarOn').checked = goalBar;
+  $('goalShow').value = goalShow;
+  const rec = await get('kv', 'goal');
+  try { goals = rec ? await parse(rec) : []; } catch { goals = []; } // 목표를 못 열어도 일기는 열리게
+  drawGoalBar();
+}
+// 일기 저장과 같은 줄에 세워서 차례로 저장. make는 지금 목록을 받아 새 목록을 돌려줌
+function saveGoals(make) {
+  const job = saving.catch(() => {}).then(async () => {
+    const list = make(goals), locked = await lockData(enc.encode(JSON.stringify(list)));
+    await write(s => s('kv').put(locked, 'goal'));
+    goals = list;
+  });
+  saving = job;
+  return job.then(() => { drawGoalBar(); if (!$('goals').hidden) drawGoals(); if (!$('editor').hidden) drawGoalToday(); })
+    .catch(() => say('목표를 저장하지 못했어요. 폰의 저장 공간을 확인하고 다시 해주세요.'));
+}
+const setDone = (id, d, how) => saveGoals(list => list.map(g => {
+  if (g.id !== id) return g;
+  const log = { ...g.log }, n = how(log[d] || 0);
+  if (n > 0) log[d] = n; else delete log[d];
+  return { ...g, log };
+}));
+const flip = n => n ? 0 : 1;
+// 백업 합치기: 없는 목표는 더하고, 같은 목표는 한 날을 모두 모음
+function joinGoals(now, old) {
+  const list = now.map(g => {
+    const o = old.find(x => x.id === g.id);
+    if (!o) return g;
+    const log = { ...o.log };
+    for (const [d, n] of Object.entries(g.log)) log[d] = Math.max(n, log[d] || 0);
+    return { ...g, log };
+  });
+  return [...list, ...old.filter(o => !now.some(g => g.id === o.id))];
+}
+// 달력 위 막대: 아직 못 이룬 목표부터 3개
+function drawGoalBar() {
+  const list = goalsOf(mainYear()).map(g => [g, goalState(g)]).sort((a, b) => !!a[1].full - !!b[1].full).slice(0, 3);
+  $('goalLine').hidden = !goalBar || !list.length;
+  $('goalLine').replaceChildren(...list.map(([g, s]) => {
+    const box = el('span'), t = el('em'), bar = el('i');
+    const weekly = g.kind === 'week' && goalShow === 'num' && !s.over;
+    t.append(el('span', '', g.name), el('b', '', goalShow === 'num' ? s.num : s.pct));
+    bar.style.setProperty('--w', Math.min(1, weekly ? s.week / g.goal : s.rate) * 100 + '%');
+    box.append(t, bar);
+    return box;
+  }));
+  $('goalLine').setAttribute('aria-label', '목표 보기: ' + list.map(([g, s]) => `${g.name} ${goalShow === 'num' ? s.num : s.pct}`).join(', '));
+}
+// 일기 쓰는 화면: 그날 한 것 누르기
+function drawGoalToday() {
+  const now = ymd(new Date());
+  const list = day > now ? [] : goalsOf(Number(day.slice(0, 4))).filter(g => g.kind !== 'once' || g.log[day] || !Object.keys(g.log).length);
+  $('goalToday').hidden = !list.length;
+  if (!list.length) return;
+  const row = el('div');
+  row.append(...list.map(g => {
+    const n = g.log[day] || 0, b = el('button', n ? 'on' : '', (n ? '✓ ' : '') + g.name + (n > 1 ? ` ${n}${g.unit || '번'}` : ''));
+    b.setAttribute('aria-pressed', !!n);
+    b.onclick = () => setDone(g.id, day, flip);
+    return b;
+  }));
+  $('goalToday').replaceChildren(el('small', '', day === now ? '오늘 한 것' : '이날 한 것'), row);
+}
+// 목표 화면
+function goalNote(g, s) {
+  if (s.soon) return `${g.kind === 'week' ? `일주일에 ${g.goal}번, ` : ''}1월 1일부터 시작해요`;
+  if (g.kind === 'once') {
+    const d = Object.keys(g.log)[0];
+    return d ? `${md(d)}에 이뤘어요` : s.over ? '이루지 못했어요' : s.left ? `아직이에요. 올해가 ${s.left}일 남았어요` : '아직이에요. 오늘이 올해 마지막 날이에요';
+  }
+  if (g.kind === 'week') return (s.over ? '' : `일주일에 ${g.goal}번 중 이번 주 ${s.week}번. `) + (s.all ? `${s.all}주 중 ${s.kept}주를 지켰어요` : s.over ? '지킨 주가 없어요' : '첫 주예요');
+  if (s.full) return `${s.sum}${g.unit} 채웠어요. 목표를 이뤘어요!`;
+  if (s.over) return `${g.goal}${g.unit} 중 ${s.sum}${g.unit} 했어요`;
+  return `${s.sum}${g.unit} 했어요. ` + (s.sum >= s.want ? '지금 속도면 충분해요' : `지금쯤 ${s.want}${g.unit}이면 좋아요`);
+}
+function drawGoals() {
+  const list = goalsOf(goalYear), now = ymd(new Date());
+  $('goalTitle').textContent = `${goalYear}년 목표`;
+  $('goalList').replaceChildren(...list.map((g, i) => {
+    const s = goalState(g), box = el('div', 'goal'), top = el('div', 'gtop'), name = el('button', 'gname', g.name);
+    name.setAttribute('aria-label', `${g.name} 수정`);
+    name.onclick = () => editGoal(g);
+    top.append(name);
+    box.append(top);
+    if (g.kind === 'once') {
+      const b = el('button', s.full ? 'tick on' : 'tick', s.full ? '✓' : ''), d = Object.keys(g.log)[0];
+      b.setAttribute('aria-label', `${g.name} ${s.full ? '이룸 취소' : '이룸'}`);
+      b.disabled = s.soon || (s.over && !d);
+      b.onclick = () => setDone(g.id, d || now, flip);
+      top.append(b);
+    } else top.append(el('b', '', goalShow === 'num' ? g.kind === 'week' && !s.over ? `${s.week}/${g.goal}번` : s.num : s.pct));
+    if (g.kind === 'count' && !s.soon) {
+      const row = el('div', 'gcount'), bar = el('div', 'gbar'), less = el('button', '', '−'), more = el('button', '', '+'), last = Object.keys(g.log).sort().pop();
+      bar.style.setProperty('--w', s.rate * 100 + '%');
+      if (!s.over && !s.full) { const p = el('i'); p.style.left = s.pace * 100 + '%'; bar.append(p); }
+      less.setAttribute('aria-label', `${g.name} 하나 빼기`);
+      more.setAttribute('aria-label', `${g.name} 하나 더하기`);
+      less.disabled = !last; more.disabled = s.over;
+      less.onclick = () => setDone(g.id, last, n => n - 1); // 가장 최근에 한 것부터 뺌
+      more.onclick = () => setDone(g.id, now, n => n + 1);
+      row.append(less, bar, more);
+      box.append(row);
+    }
+    if (g.kind === 'week' && !s.over && !s.soon) {
+      const row = el('div', 'gweek'), m = monday(dayNum(now));
+      [...'월화수목금토일'].forEach((t, k) => {
+        const d = dayOf(m + k), n = g.log[d], b = el('button', n ? 'on' : '', t);
+        b.setAttribute('aria-label', `${md(d)} ${g.name}`);
+        b.setAttribute('aria-pressed', !!n);
+        b.disabled = d > now || Number(d.slice(0, 4)) !== g.year;
+        b.onclick = () => setDone(g.id, d, flip);
+        row.append(b);
+      });
+      box.append(row);
+    }
+    box.append(el('p', '', goalNote(g, s)));
+    return box;
+  }));
+  $('goalEmpty').hidden = !!list.length || !$('goalForm').hidden;
+  $('goalAdd').hidden = !$('goalForm').hidden || list.length >= MAX_GOALS;
+  $('goalAdd').textContent = `+ 목표 추가${list.length ? ` (${list.length}/${MAX_GOALS})` : ''}`;
+}
+function goalKind() {
+  const k = $('gKind').value;
+  $('gNumBox').hidden = k !== 'count';
+  $('gWeekBox').hidden = k !== 'week';
+  $('gName').placeholder = { count: '이름 (예: 책 읽기)', week: '이름 (예: 운동)', once: '이름 (예: 운전면허 따기)' }[k];
+}
+$('gKind').onchange = goalKind;
+// g가 있으면 그 목표 수정, 없으면 새 목표
+function editGoal(g) {
+  goalEdit = g || null;
+  $('gName').value = g ? g.name : '';
+  $('gKind').value = g ? g.kind : 'count';
+  $('gKind').disabled = !!g; // 적어 둔 기록이 있어서 종류는 못 바꿈
+  $('gNum').value = g && g.kind === 'count' ? g.goal : '';
+  $('gUnit').value = g && g.kind === 'count' ? g.unit : '';
+  $('gWeek').value = g && g.kind === 'week' ? g.goal : 3;
+  $('gSave').textContent = g ? '수정 저장' : '추가하기';
+  $('gDel').hidden = !g;
+  $('goalForm').hidden = false;
+  goalKind();
+  drawGoals();
+  $('goalForm').scrollIntoView({ block: 'center' });
+}
+const closeForm = () => { goalEdit = null; $('goalForm').hidden = true; drawGoals(); };
+$('goalAdd').onclick = () => editGoal();
+$('gCancel').onclick = closeForm;
+$('gSave').onclick = run(async () => {
+  const name = $('gName').value.trim(), kind = $('gKind').value, n = kind === 'count' ? Math.floor(Number($('gNum').value)) : kind === 'week' ? Number($('gWeek').value) : 1;
+  if (!name) return say('목표 이름을 넣어주세요');
+  if (!(n >= 1 && n <= 9999)) return say('몇 번 할지 1부터 9999 사이 숫자로 넣어주세요');
+  const body = { name, goal: n, unit: kind === 'count' ? $('gUnit').value.trim() || '번' : '' }, old = goalEdit, year = goalYear;
+  await saveGoals(list => old ? list.map(g => g.id === old.id ? { ...g, ...body } : g) : [...list, { id: crypto.randomUUID(), kind, year, from: ymd(new Date()), log: {}, ...body }]);
+  closeForm();
+});
+$('gDel').onclick = run(async () => {
+  const g = goalEdit;
+  if (!g || !await yes(`목표 '${g.name}'\n삭제할까요? 지금까지 한 기록도 지워지고 되돌릴 수 없어요.`, '삭제', true)) return;
+  await saveGoals(list => list.filter(x => x.id !== g.id));
+  closeForm();
+});
+const openGoals = from => { goalFrom = from; goalYear = mainYear(); show('goals'); closeForm(); };
+$('goalLine').onclick = () => openGoals('cal');
+$('openGoal').onclick = () => openGoals('settings');
+$('closeGoals').onclick = () => show(goalFrom);
+$('goalPrev').onclick = () => { goalYear--; closeForm(); };
+$('goalNext').onclick = () => { goalYear++; closeForm(); };
+$('goalBarOn').onchange = async () => { goalBar = $('goalBarOn').checked; await write(s => s('kv').put(goalBar ? 'on' : 'off', 'goalbar')); drawGoalBar(); };
+$('goalShow').onchange = async () => { goalShow = $('goalShow').value; await write(s => s('kv').put(goalShow, 'goalnum')); drawGoalBar(); };
+
 // ---------- 해시태그: 본문에 #여행 처럼 쓰면 태그가 됨 ----------
 const TAG = /#[\p{L}\p{N}_]+/gu;
 const norm = t => t.normalize('NFC').toLowerCase();
@@ -1785,7 +1997,7 @@ $('closeSearch').onclick = () => { all = []; $('results').textContent = ''; show
 $('openSet').onclick = () => { drawPwMenu(); askKeep().catch(() => {}); $('spaceBox').hidden = true; $('share').hidden = true; showVer().catch(() => {}); show('settings'); };
 $('closeSet').onclick = () => show('cal');
 // 오른쪽으로 밀면 닫기 (설정·검색은 달력으로, 나머지는 설정으로)
-for (const [id, close] of [['settings', 'closeSet'], ['search', 'closeSearch'], ['stats', 'closeStats'], ['gallery', 'closeGallery'], ['trash', 'closeTrash']]) {
+for (const [id, close] of [['settings', 'closeSet'], ['search', 'closeSearch'], ['stats', 'closeStats'], ['gallery', 'closeGallery'], ['trash', 'closeTrash'], ['goals', 'closeGoals']]) {
   const el = $(id);
   let g = null;
   const put = (x, ms) => { el.style.transition = ms ? `transform ${ms}ms ease-out` : 'none'; el.style.transform = x ? `translateX(${x}px)` : ''; };
@@ -1872,7 +2084,7 @@ $('backup').onclick = run(async () => {
       const v = await get('kv', k);
       if (v) head[k] = await add(v);
     }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic']) head[k] = await get('kv', k);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic', 'goalbar', 'goalnum']) head[k] = await get('kv', k);
     const json = enc.encode(JSON.stringify(head));
     await out.add(json);
     await out.add(new Uint32Array([json.length]));
@@ -1973,10 +2185,11 @@ async function mergeBackup(head, take, test) {
       await write(s => s('media').put(locked, mk(o.k)));
       added.push(o.k);
     }
-    let dates = null;
+    let dates = null, aims = null;
     for (const k of SECRETS) {
       if (!head[k]) continue;
       const v = await take(head[k]);
+      if (k === 'goal') { aims = await lockData(enc.encode(JSON.stringify(joinGoals(goals, JSON.parse(dec.decode(await test(v))))))); continue; }
       if (k !== 'dday') continue;
       const more = JSON.parse(dec.decode(await test(v))).filter(x => !ddays.some(y => y.name === x.name && y.date === x.date));
       if (more.length) dates = await lockData(enc.encode(JSON.stringify([...ddays, ...more])));
@@ -1990,6 +2203,7 @@ async function mergeBackup(head, take, test) {
     await write(s => {
       rows.forEach(([d, v]) => s('entries').put(v, d));
       if (dates) s('kv').put(dates, 'dday');
+      if (aims) s('kv').put(aims, 'goal');
       if (newBin) s('kv').put(newBin, 'trash');
     });
   } catch (err) {
@@ -1997,6 +2211,7 @@ async function mergeBackup(head, take, test) {
     throw err;
   } finally { wait(); }
   await loadDdays();
+  await loadGoals();
   await drawCalendar();
   say(`합쳤어요. 새로 들어온 일기 ${count.add}개, 내용을 더한 일기 ${count.join}개, 그대로인 일기 ${count.same}개예요.`);
 }
@@ -2054,7 +2269,7 @@ document.querySelectorAll('.restore').forEach(input => input.onchange = run(asyn
       await write(s => s('media').put(v, newMeta.ns + o.k));
     }
     for (const k of SECRETS) if (head[k]) { const v = await take(head[k]); await test(v); rows.push(['kv', k, v]); }
-    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic']) if (head[k]) rows.push(['kv', k, head[k]]);
+    for (const k of ['ink', 'accent', 'font', 'size', 'preset', 'orig', 'theme', 'moods', 'moodpic', 'goalbar', 'goalnum']) if (head[k]) rows.push(['kv', k, head[k]]);
     // 3) 바꿔치기: 전부 성공하거나 지금 일기 그대로
     await write(s => {
       s('kv').clear();
@@ -2393,6 +2608,7 @@ if (/Android/.test(navigator.userAgent)) {
   const tops = () => [
     ...['settings', 'search'].filter(open).map(id => ['closeSet', 'closeSearch'][id === 'search' ? 1 : 0]),
     ...['stats', 'gallery', 'trash'].filter(open).flatMap(id => ['closeSet', { stats: 'closeStats', gallery: 'closeGallery', trash: 'closeTrash' }[id]]),
+    ...(open('goals') ? [...(goalFrom === 'settings' ? ['closeSet'] : []), 'closeGoals'] : []),
     ...(open('editor') ? ['save'] : []), ...(open('viewer') ? ['vClose'] : []), ...(open('jump') ? ['jClose'] : []),
     ...(open('pick') ? [''] : []), ...(open('ask') ? ['askCancel'] : []),
   ];
@@ -2415,7 +2631,7 @@ if (/Android/.test(navigator.userAgent)) {
     setTimeout(soon, 400); // 닫히지 못했으면 기록을 다시 쌓음
   });
   const eye = new MutationObserver(soon);
-  for (const id of ['settings', 'search', 'stats', 'gallery', 'trash', 'editor', 'viewer', 'jump', 'pick', 'ask', 'wait']) eye.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+  for (const id of ['settings', 'search', 'stats', 'gallery', 'trash', 'goals', 'editor', 'viewer', 'jump', 'pick', 'ask', 'wait']) eye.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
   soon();
 }
 
@@ -2430,7 +2646,7 @@ document.addEventListener('visibilitychange', async () => {
   if (swReg) swReg.update().catch(() => {});
   if (!key || !hiddenAt || !$('wait').hidden) return;
   if (meta.open || Date.now() - hiddenAt < 300000) {
-    if (!$('cal').hidden && !busy) { drawDdays(); await drawCalendar(); }
+    if (!$('cal').hidden && !busy) { drawDdays(); drawGoalBar(); await drawCalendar(); }
     offer();
     return;
   }
@@ -2490,6 +2706,7 @@ const VERSIONS = [
   '갤럭시 뒤로가기, 검색으로 돌아가기, 백업 저장 안내',
   '작은 수정은 조용히, 큰 업데이트는 물어보고 적용',
   '확인하는 창도 앱 색에 맞춤',
+  '목표: 일기 쓰며 체크하고, 달성률이나 개수로 보기',
 ];
 $('verNow').textContent = VERSIONS.length;
 for (const v of [...VERSIONS].reverse()) {

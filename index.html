@@ -29,6 +29,7 @@
   <button id="remind" class="notice" hidden>💾 백업한 지 일주일이 넘었어요. 눌러서 백업하기</button>
   <button id="past" class="notice" hidden></button>
   <div id="topRow"><div id="ddays"></div><button id="today" aria-label="오늘로 가기">오늘</button></div>
+  <button id="goalLine" hidden></button>
   <div id="stage"><div class="card">
   <header>
     <h2><button id="month" aria-label="연도와 달 고르기"></button></h2>
@@ -47,6 +48,7 @@
 <section id="editor" role="dialog" aria-label="일기 쓰기" hidden>
   <header><span id="status"></span><h2 id="dateTitle"></h2><button id="save">완료</button></header>
   <div id="moods"></div>
+  <div id="goalToday" hidden></div>
   <button id="undo" class="mini" disabled>↶ 글 되돌리기</button>
   <textarea id="text" placeholder="오늘은 어떤 하루였나요?"></textarea>
   <div id="tagBar" class="tags"></div>
@@ -82,6 +84,23 @@
   <div id="trashList"></div>
 </section>
 
+<section id="goals" hidden>
+  <header><button id="closeGoals">닫기</button><h2 id="goalTitle"></h2><span></span></header>
+  <header><button id="goalPrev">‹ 이전 해</button><h2></h2><button id="goalNext">다음 해 ›</button></header>
+  <p id="goalEmpty">아직 목표가 없어요. 꼭 하고 싶은 것부터 하나만 적어보세요.</p>
+  <div id="goalList"></div>
+  <button id="goalAdd"></button>
+  <div id="goalForm" hidden>
+    <select id="gKind" aria-label="목표 종류"><option value="count">횟수 채우기 (책 24권)</option><option value="week">매주 습관 (일주일에 3번)</option><option value="once">한 번 이루기 (면허 따기)</option></select>
+    <input id="gName" type="text" maxlength="12" aria-label="목표 이름">
+    <div id="gNumBox" class="gset"><input id="gNum" type="number" inputmode="numeric" min="1" max="9999" placeholder="목표 숫자 (예: 24)" aria-label="목표 숫자"><input id="gUnit" type="text" maxlength="3" placeholder="단위 (권)" aria-label="단위"></div>
+    <div id="gWeekBox" class="gset"><select id="gWeek" aria-label="일주일에 몇 번"><option value="1">일주일에 1번</option><option value="2">일주일에 2번</option><option value="3">일주일에 3번</option><option value="4">일주일에 4번</option><option value="5">일주일에 5번</option><option value="6">일주일에 6번</option><option value="7">매일</option></select></div>
+    <button id="gSave"></button>
+    <button id="gCancel" class="sub">취소</button>
+    <button id="gDel" class="gdel" hidden>이 목표 삭제</button>
+  </div>
+</section>
+
 <section id="settings" hidden>
   <header><button id="closeSet">닫기</button><h2>설정</h2><span></span></header>
   <div class="sec" id="sec0"><h3>꾸미기</h3>
@@ -111,6 +130,9 @@
       <p>기념일을 누르면 수정할 수 있어요. 위에서부터 2개가 달력에 표시돼요.</p>
       <div id="ddList"></div>
     </div>
+    <button id="openGoal" class="row go">목표</button>
+    <label class="row switch"><span>달력 위에 목표 막대 보기</span><input id="goalBarOn" type="checkbox"><i></i></label>
+    <div class="row"><label for="goalShow">목표 표시</label><select id="goalShow"><option value="pct">달성률 (42%)</option><option value="num">개수 (10/24)</option></select></div>
     <button id="openMood" class="row go">기분 고르기</button>
     <div id="moodBox" class="inner" hidden>
       <p>지금 쓰는 기분 (누르면 빠져요)</p>
